@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="management.css?v=20261105-5" />
-    <link rel="stylesheet" href="production.css?v=20261127-photo-upload-cards" />
+    <link rel="stylesheet" href="production.css?v=20261130-full-detail" />
   </head>
   <body>
     <div class="mobile-menu-backdrop" data-mobile-menu-backdrop hidden></div>
@@ -45,22 +45,12 @@
             <input class="production-search" type="search" placeholder="Tìm mã hồ sơ, mã hoặc tên sản phẩm..." data-search />
           </div>
           <div class="production-list" data-list></div>
-        </section>
-      </main>
-    </div>
-
-    <div class="production-modal" data-detail-modal hidden>
-      <div class="production-modal-card is-wide" role="dialog" aria-modal="true" aria-labelledby="production-detail-title">
-        <button class="production-modal-close" type="button" data-close-modal aria-label="Đóng">×</button>
-        <div data-detail></div>
-      </div>
-    </div>
-
-    <div class="production-modal" data-create-modal hidden>
-      <div class="production-modal-card is-form-wide" role="dialog" aria-modal="true" aria-labelledby="production-create-title">
-        <button class="production-modal-close" type="button" data-close-modal aria-label="Đóng">×</button>
-        <h2 id="production-create-title" data-create-title class="production-create-screen-title">Lập phiếu đề xuất sản xuất</h2>
-        <form class="production-form production-paper-form" data-create-form novalidate>
+          <section class="production-detail-page" data-detail-modal hidden>
+            <div data-detail></div>
+          </section>
+          <section class="production-create-page" data-create-modal hidden>
+            <h2 id="production-create-title" data-create-title class="production-create-screen-title">Lập phiếu đề xuất sản xuất</h2>
+            <form class="production-form production-paper-form" data-create-form novalidate>
           <section class="production-paper-front">
             <h3>PHIẾU ĐỀ XUẤT SẢN XUẤT</h3>
             <div class="paper-line paper-product-line">
@@ -124,9 +114,11 @@
           </section>
           <input name="note" type="hidden" value="" />
           <p class="production-error" data-create-error role="alert"></p>
-          <div class="production-form-actions"><button class="production-button is-secondary" type="button" data-close-modal>Hủy</button><button class="production-button" type="submit">Ký &amp; gửi duyệt</button></div>
-        </form>
-      </div>
+          <div class="production-form-actions"><button class="production-button is-secondary" type="button" data-close-create>Hủy</button><button class="production-button" type="submit">Ký &amp; gửi duyệt</button></div>
+            </form>
+          </section>
+        </section>
+      </main>
     </div>
 
     <div class="production-modal" data-settings-modal hidden>
@@ -142,7 +134,7 @@
       </div>
     </div>
 
-    <script src="production.js?v=20261127-final-price-choice-explicit"></script>
+    <script src="production.js?v=20261130-full-detail"></script>
     <script src="admin-menu.js?v=20261127-notifications-dismiss-all"></script>
   </body>
 </html>

@@ -54,10 +54,13 @@ async function load() {
     list.dataset.loaded = '1';
     render();
     const openId = new URLSearchParams(location.search).get('id');
+    const openView = new URLSearchParams(location.search).get('view');
     if (openId && !detailModal.dataset.autoOpened) {
       detailModal.dataset.autoOpened = '1';
-      openDetail(openId);
-    } else if (!detailModal.hidden && detailModal.dataset.orderId) openDetail(detailModal.dataset.orderId);
+      openDetail(openId, { historyMode: 'replace' });
+    } else if (openView === 'create') {
+      openCreate(null, { historyMode: 'none' });
+    } else if (!detailModal.hidden && detailModal.dataset.orderId) openDetail(detailModal.dataset.orderId, { historyMode: 'none' });
   } catch (error) {
     statusText.textContent = error.message;
     list.innerHTML = '';
@@ -178,7 +181,7 @@ function stageProgressDetails(order, stage) {
   ]);
   if (stage === 'workshop-receive') return rows([
     ['Người nhận', escapeHtml(order.workshop?.name)], ['Ngày nhận', formatDateTime(order.workshop?.receivedAt)],
-    ['Đơn giá', order.workshop?.unitPrice ? `${formatNumber(order.workshop.unitPrice)} đ/sp` : ''],
+    ['Giá sản xuất', order.workshop?.unitPrice ? `${formatNumber(order.workshop.unitPrice)} đ/sp` : ''],
     ['Giao dự kiến', formatDate(order.workshop?.expectedDate)],
     ['Thành tiền dự kiến', order.workshop?.unitPrice ? `${formatNumber(order.workshop.unitPrice * proposal.quantity)} đ` : ''],
   ]);
@@ -195,7 +198,7 @@ function stageProgressDetails(order, stage) {
     ['Người duyệt', escapeHtml(order.approvals?.['final-approval-2']?.name)],
     ['Thời gian duyệt', formatDateTime(order.approvals?.['final-approval-2']?.at)],
     ['Giá bán cuối cùng', order.finalSellingPrice ? `${formatNumber(order.finalSellingPrice.value)} đ/sp` : 'Chưa chốt'],
-    ...(order.finalSellingPrice ? [['Cách chốt giá', order.finalSellingPrice.source === 'adjusted-at-final-approval' ? 'Giá thay thế sau khi từ chối giá Bước 6' : 'Giá Bước 6 được cấp 2 duyệt']] : []),
+    ...(order.finalSellingPrice ? [['Cách chốt giá', order.finalSellingPrice.source === 'adjusted-at-final-approval' ? 'Giá thay thế sau khi từ chối giá bán (kế toán)' : 'Giá bán (kế toán) được cấp 2 duyệt']] : []),
   ]);
   if (stage === 'product-receive') return rows([
     ['Số lượng sản phẩm đã nhận', formatNumber(order.receipt?.receivedQuantity)],
@@ -242,7 +245,7 @@ function approvalPriceAndLossSummary(order) {
         <div><dt>Giá đề xuất cấp 1</dt><dd>${approval1Price != null ? `${formatNumber(approval1Price)} đ/sản phẩm` : 'Chưa lưu'}</dd></div>
         <div><dt>Giá đề xuất cấp 2</dt><dd>${approval2Price != null ? `${formatNumber(approval2Price)} đ/sản phẩm` : 'Chưa nhập'}</dd></div>
         <div><dt>Giá xưởng đã nhập</dt><dd>${order.workshop?.unitPrice ? `${formatNumber(order.workshop.unitPrice)} đ/sản phẩm` : 'Chưa nhập'}</dd></div>
-        <div><dt>Giá bán tính ở Bước 6</dt><dd>${order.sellingPrice?.value ? `${formatNumber(order.sellingPrice.value)} đ/sản phẩm` : 'Chưa nhập'}</dd></div>
+        <div><dt>Giá bán (kế toán)</dt><dd>${order.sellingPrice?.value ? `${formatNumber(order.sellingPrice.value)} đ/sản phẩm` : 'Chưa nhập'}</dd></div>
       </div>
       ${rows ? `<div class="production-table-wrap"><table class="production-table">
         <thead><tr><th>Mã vải</th><th>Trước wash</th><th>Sau wash</th><th>Hao hụt</th></tr></thead>
@@ -258,7 +261,7 @@ function approvalPriceSummary(order) {
     ['Giá bán đề xuất từ bước duyệt cấp 1', approval1Price, approval1Price == null && order.approvals?.['approval-1'] ? 'Chưa lưu' : 'Chưa nhập'],
     ['Giá bán đề xuất từ bước duyệt cấp 2', approval2Price, approval2Price == null && order.approvals?.['approval-2'] ? 'Chưa lưu' : 'Chưa nhập'],
     ['Giá xưởng đã nhập', order.workshop?.unitPrice, 'Chưa nhập'],
-    ['Giá bán tính ở Bước 6', order.sellingPrice?.value, 'Chưa nhập'],
+    ['Giá bán (kế toán)', order.sellingPrice?.value, 'Chưa nhập'],
   ];
   return `<dl class="production-info">${prices.map(([label, price, missing]) => `<div><dt>${label}</dt><dd>${price != null ? `${formatNumber(price)} đ/sản phẩm` : missing}</dd></div>`).join('')}</dl>`;
 }
@@ -353,21 +356,30 @@ function actionPanel(order) {
   const sendBack = state.stageOrder.indexOf(order.status) >= 2 && order.status !== 'in-production'
     ? '<button class="production-button is-ghost" type="button" data-action="send-back">Trả lại bước trước</button>' : '';
   const forms = {
-    'approval-1': () => `<div class="production-selling-product">
+    'approval-1': () => `<div class="production-approval-panel">
+      <div class="production-approval-info-strip">
         <div><span>Mã sản phẩm</span><strong>${escapeHtml(order.proposal.productCode)}</strong></div>
         <div><span>Tên sản phẩm</span><strong>${escapeHtml(order.proposal.productName)}</strong></div>
-        <div><span>Số lượng dự kiến</span><strong>${formatNumber(order.proposal.quantity)} sản phẩm</strong></div>
+        <div><span>Số lượng</span><strong>${formatNumber(order.proposal.quantity)} sản phẩm</strong></div>
       </div>
-      ${approvalPriceSummary(order)}
-      <label>Giá bán đề xuất (đ/sản phẩm)<input name="suggestedSellingPrice" type="number" min="1" step="1" inputmode="numeric" value="${escapeHtml(order.proposal.suggestedSellingPrice || '')}" required /></label>
+      <div class="production-approval-price-grid">
+        <div><span>Giá đề xuất cấp 1</span><strong>${approvalSuggestedPrice(order, 1) != null ? `${formatNumber(approvalSuggestedPrice(order, 1))} đ/sp` : 'Chưa nhập'}</strong></div>
+        <div><span>Giá đề xuất cấp 2</span><strong>${approvalSuggestedPrice(order, 2) != null ? `${formatNumber(approvalSuggestedPrice(order, 2))} đ/sp` : 'Chưa nhập'}</strong></div>
+        <div><span>Giá xưởng đã nhập</span><strong>${order.workshop?.unitPrice ? `${formatNumber(order.workshop.unitPrice)} đ/sp` : 'Chưa nhập'}</strong></div>
+        <div><span>Giá bán (kế toán)</span><strong>${order.sellingPrice?.value ? `${formatNumber(order.sellingPrice.value)} đ/sp` : 'Chưa nhập'}</strong></div>
+      </div>
+      <label class="production-approval-price">Giá bán đề xuất (đ/sản phẩm)<input name="suggestedSellingPrice" type="number" min="1" step="1" inputmode="numeric" value="${escapeHtml(order.proposal.suggestedSellingPrice || '')}" required /></label>
       <div class="production-approval-signature-box">
         <h4>Chữ ký duyệt cấp 1</h4>
-        <canvas class="production-signature" width="600" height="200" aria-label="Bảng ký duyệt" data-approval-signature></canvas>
-        <div class="production-signature-actions"><span data-approval-signature-status>Chưa có chữ ký</span><button class="production-link-button" type="button" data-clear-approval-signature>Xóa / Ký lại</button></div>
-        <label>Họ và tên người duyệt<input name="approvalName" maxlength="150" value="${escapeHtml(state.me.name || '')}" required /></label>
+        <div class="production-signature-field">
+          <canvas class="production-signature" width="600" height="200" aria-label="Bảng ký duyệt" data-approval-signature></canvas>
+          <div class="production-signature-actions"><span data-approval-signature-status>Chưa có chữ ký</span><button class="production-link-button" type="button" data-clear-approval-signature>Xóa / Ký lại</button></div>
+        </div>
+        <label class="production-signature-name">Họ và tên người duyệt<input name="approvalName" maxlength="150" value="${escapeHtml(state.me.name || '')}" required /></label>
       </div>
       <div class="production-rejection-box" data-rejection-box hidden><label>Lý do từ chối<textarea name="note" rows="3" maxlength="500" placeholder="Nhập rõ lý do từ chối..."></textarea></label><div class="production-form-actions"><button class="production-button is-ghost" type="button" data-cancel-reject>Quay lại</button><button class="production-button is-danger" type="button" data-action="reject">Xác nhận từ chối</button></div></div>
-      <div class="production-form-actions" data-approval-actions><button class="production-button is-danger" type="button" data-show-reject>Từ chối</button><button class="production-button" type="button" data-action="approve" disabled data-approve-button>Duyệt</button></div>`,
+      <div class="production-form-actions production-approval-actions" data-approval-actions><button class="production-button is-danger" type="button" data-show-reject>Từ chối</button><button class="production-button" type="button" data-action="approve" disabled data-approve-button>Duyệt</button></div>
+      </div>`,
     'approval-2': () => `<div class="production-selling-product">
         <div><span>Mã sản phẩm</span><strong>${escapeHtml(order.proposal.productCode)}</strong></div>
         <div><span>Tên sản phẩm</span><strong>${escapeHtml(order.proposal.productName)}</strong></div>
@@ -391,7 +403,7 @@ function actionPanel(order) {
     </div>
     <div class="production-rejection-box" data-final-price-box hidden>
       <h4>Điều chỉnh giá cuối cùng</h4>
-      <p class="production-hint">Giá bán tính ở Bước 6: <strong>${order.sellingPrice?.value ? `${formatNumber(order.sellingPrice.value)} đ/sản phẩm` : 'Chưa nhập'}</strong></p>
+      <p class="production-hint">Giá bán (kế toán): <strong>${order.sellingPrice?.value ? `${formatNumber(order.sellingPrice.value)} đ/sản phẩm` : 'Chưa nhập'}</strong></p>
       <p class="production-hint">Giá nhập bên dưới sẽ được lưu làm giá cuối sau khi cấp 2 xác nhận.</p>
       <label>Giá bán cuối cùng thay thế (đ/sản phẩm)<input name="finalSellingPrice" type="number" min="1" step="1" inputmode="numeric" required /></label>
       <div class="production-form-actions"><button class="production-button is-ghost" type="button" data-cancel-reject>Quay lại</button><button class="production-button" type="button" data-action="approve-final-price" disabled data-approve-button>Chốt giá thay thế &amp; duyệt</button></div>
@@ -431,7 +443,7 @@ function actionPanel(order) {
       ${photoUploadField('files', 'Ảnh xác nhận đã bàn giao cho phòng sản xuất', { multiple: true, required: true, hint: 'Có thể chọn tối đa 5 ảnh cùng lúc hoặc chọn lần lượt; ảnh đã chọn sẽ được giữ lại.' })}${note()}
       <div class="production-form-actions">${sendBack}<button class="production-button" type="button" data-action="handover">Bàn giao bộ đề xuất &amp; vải cho xưởng</button></div>`,
     'workshop-receive': () => `<p class="production-hint">Xác nhận đã nhận đủ bộ đề xuất (phiếu đề xuất + phiếu chuyển kho) và vải.</p>
-      <div class="production-grid"><label>Đơn giá sản xuất (đ/sản phẩm)<input name="unitPrice" type="number" min="1" step="1" inputmode="numeric" /></label><label>Ngày giao hàng dự kiến<input name="expectedDate" type="date" min="${todayKey()}" /></label></div>${note()}
+      <div class="production-grid"><label>Giá sản xuất (đ/sản phẩm)<input name="unitPrice" type="number" min="1" step="1" inputmode="numeric" /></label><label>Ngày giao hàng dự kiến<input name="expectedDate" type="date" min="${todayKey()}" /></label></div>${note()}
       <div class="production-form-actions">${sendBack}<button class="production-button" type="button" data-action="workshop-receive">Xác nhận đã nhận</button></div>`,
     'selling-price': () => `<p class="production-hint">Nhập giá bán dự kiến cho mỗi sản phẩm.</p>
       <div class="production-selling-product">
@@ -475,7 +487,7 @@ function proposalApprovalPreview(order) {
         <span>- Size mẫu: ${escapeHtml(proposal.sampleSize || '')}</span>
       </div>
       <div class="production-approval-photo">${proposal.productImage ? `<img src="${escapeHtml(proposal.productImage)}" alt="Ảnh sản phẩm" />` : '<span>Ảnh sản phẩm / mẫu</span>'}</div>
-      <table class="production-approval-table"><thead><tr><th>STT</th><th>Nội dung</th><th>Chi tiết thay đổi so với mẫu</th></tr></thead><tbody>${(changes.length ? changes : [{}]).map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.content || '')}</td><td>${escapeHtml(row.detail || '')}</td></tr>`).join('')}</tbody></table>
+      <table class="production-approval-table"><thead><tr><th>STT</th><th>Nội dung</th><th>Chi tiết thay đổi so với mẫu</th></tr></thead><tbody>${(changes.length ? changes : [{}, {}]).map((row, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(row.content || '')}</td><td>${escapeHtml(row.detail || '')}</td></tr>`).join('')}</tbody></table>
       <div class="production-approval-signs">
         <div><b>TP. KINH DOANH</b><span>Họ và tên: ____________________</span></div>
         <div><b>NGƯỜI ĐỀ XUẤT</b><img src="${escapeHtml(proposal.signatureData)}" alt="Chữ ký" /><span>Họ và tên: ${escapeHtml(proposal.signatureName)}</span></div>
@@ -487,6 +499,12 @@ function proposalApprovalPreview(order) {
       <p><b>MÃ SP:</b> ${escapeHtml(proposal.productCode)}</p>
       ${productionQuantityTable(proposal, order.fabrics, { proposalEntry: ['approval-1', 'approval-2'].includes(order.status) })}
     </section>
+  </div>`;
+}
+
+function proposalCompactPreview(order) {
+  return `<div class="production-document-full">
+    ${proposalApprovalPreview(order)}
   </div>`;
 }
 
@@ -655,12 +673,14 @@ function mountSizeTable(root, data, options = {}) {
   });
 }
 
-function openDetail(orderId) {
+function openDetail(orderId, options = {}) {
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return;
   const proposal = order.proposal;
   const rejection = order.status === 'rejected' ? [...order.history].reverse().find((item) => item.action === 'Từ chối') : null;
   const finalSellingPrice = order.finalSellingPrice?.value ?? order.sellingPrice?.value;
+  const approval1SellingPrice = approvalSuggestedPrice(order, 1);
+  const mainAction = actionPanel(order);
   detailModal.dataset.orderId = order.id;
   const approvalReview = ['approval-1', 'approval-2', 'final-approval-2'].includes(order.status);
   detail.innerHTML = `
@@ -672,21 +692,55 @@ function openDetail(orderId) {
     ${rejection ? `<p class="production-alert">Bị từ chối bởi ${escapeHtml(rejection.name)}: ${escapeHtml(rejection.note)}</p>` : ''}
     ${order.washLossAlert?.exceeded ? `<p class="production-alert"><strong>Cảnh báo hao hụt vượt 5%:</strong> ${escapeHtml(order.washLossAlert.items.map((item) => `${item.fabricCode} (${item.lossPercent}%)`).join(', '))}${order.washLossAlert.lossNote ? `<br><strong>Lý do:</strong> ${escapeHtml(order.washLossAlert.lossNote)}` : ''}</p>` : ''}
     ${isOverdue(order) ? `<p class="production-alert">Đã quá ngày giao dự kiến ${formatDate(order.workshop.expectedDate)}.</p>` : ''}
-    ${approvalReview ? '' : actionPanel(order)}
-    <section class="production-section"><div class="production-section-head"><h3>Phiếu đề xuất sản xuất</h3><button class="production-button is-secondary" type="button" data-print-proposal>In phiếu đề xuất sản xuất</button></div>
-      ${proposalApprovalPreview(order)}
-    </section>
-    ${approvalReview ? actionPanel(order) : ''}
+    ${mainAction ? `<div class="production-detail-layout"><div class="production-detail-action-column">${mainAction}</div><section class="production-section production-detail-proposal"><div class="production-section-head"><h3>Phiếu đề xuất sản xuất</h3><button class="production-button is-secondary" type="button" data-print-proposal>In phiếu đề xuất sản xuất</button></div>${proposalCompactPreview(order)}</section></div>` : `<section class="production-section"><div class="production-section-head"><h3>Phiếu đề xuất sản xuất</h3><button class="production-button is-secondary" type="button" data-print-proposal>In phiếu đề xuất sản xuất</button></div>${proposalCompactPreview(order)}</section>`}
     ${order.handover?.files?.length ? `<section class="production-section"><h3>Bàn giao cho phòng sản xuất</h3>${infoRows([['Người bàn giao', escapeHtml(order.handover.name)], ['Thời gian', formatDateTime(order.handover.at)]])}${fileList(order, order.handover.files)}</section>` : ''}
     ${order.labelPrint?.files?.length ? `<section class="production-section"><h3>In tem</h3>${infoRows([['Người in tem', escapeHtml(order.labelPrint.name)], ['Thời gian', formatDateTime(order.labelPrint.at)]])}${fileList(order, order.labelPrint.files)}</section>` : ''}
-    ${order.workshop ? `<section class="production-section"><h3>Xưởng sản xuất</h3>${infoRows([['Người nhận', escapeHtml(order.workshop.name)], ['Ngày nhận', formatDateTime(order.workshop.receivedAt)], ['Đơn giá', `${formatNumber(order.workshop.unitPrice)} đ/sp`], ['Thành tiền dự kiến', `${formatNumber(order.workshop.unitPrice * proposal.quantity)} đ`], ['Giao dự kiến', formatDate(order.workshop.expectedDate)]])}</section>` : ''}
-    ${order.sellingPrice ? `<section class="production-section"><h3>Giá bán</h3>${infoRows([['Người tính', escapeHtml(order.sellingPrice.name)], ['Thời gian', formatDateTime(order.sellingPrice.at)], ['Giá tính ở Bước 6', `${formatNumber(order.sellingPrice.value)} đ/sp`], ['Giá cuối cùng', order.finalSellingPrice ? `${formatNumber(order.finalSellingPrice.value)} đ/sp` : order.status === 'final-approval-2' ? 'Chưa duyệt' : 'Chưa chốt'], ...(order.finalSellingPrice ? [['Cách chốt giá', order.finalSellingPrice.source === 'step-6' ? 'Giá Bước 6 được cấp 2 duyệt' : 'Giá thay thế do cấp 2 duyệt']] : []), ['Doanh thu dự kiến', `${formatNumber(finalSellingPrice * proposal.quantity)} đ`]])}</section>` : ''}
+    ${order.workshop ? `<section class="production-section"><h3>Xưởng sản xuất</h3>${infoRows([['Người nhận', escapeHtml(order.workshop.name)], ['Ngày nhận', formatDateTime(order.workshop.receivedAt)], ['Giá sản xuất', `${formatNumber(order.workshop.unitPrice)} đ/sp`], ['Thành tiền dự kiến', `${formatNumber(order.workshop.unitPrice * proposal.quantity)} đ`], ['Giao dự kiến', formatDate(order.workshop.expectedDate)]])}</section>` : ''}
+    ${(order.sellingPrice || approval1SellingPrice != null) ? `<section class="production-section"><h3>Giá bán</h3>${infoRows([['Giá bán (dự kiến)', approval1SellingPrice != null ? `${formatNumber(approval1SellingPrice)} đ/sp` : 'Chưa nhập'], ['Người tính', order.sellingPrice ? escapeHtml(order.sellingPrice.name) : ''], ['Thời gian', order.sellingPrice ? formatDateTime(order.sellingPrice.at) : ''], ['Giá bán (kế toán)', order.sellingPrice ? `${formatNumber(order.sellingPrice.value)} đ/sp` : ''], ['Giá bán (áp dụng)', order.sellingPrice ? (order.finalSellingPrice ? `${formatNumber(order.finalSellingPrice.value)} đ/sp` : order.status === 'final-approval-2' ? 'Chưa duyệt' : 'Chưa chốt') : ''], ...(order.finalSellingPrice ? [['Cách chốt giá', order.finalSellingPrice.source === 'step-6' ? 'Giá bán (kế toán) được cấp 2 duyệt' : 'Giá thay thế do cấp 2 duyệt']] : []), ['Doanh thu dự kiến', order.sellingPrice ? `${formatNumber(finalSellingPrice * proposal.quantity)} đ` : '']])}</section>` : ''}
     ${order.receipt ? `<section class="production-section"><h3>Tiếp nhận sản phẩm</h3>${infoRows([['Số lượng đã nhận', formatNumber(order.receipt.receivedQuantity)], ['Người tiếp nhận', escapeHtml(order.receipt.name)], ['Thời gian', formatDateTime(order.receipt.at)]])}<p class="production-hint">Chứng từ Vận hành &amp; Kế toán xác nhận</p>${fileList(order, order.receipt.documentFiles)}<p class="production-hint">Ảnh sản phẩm tiếp nhận</p>${fileList(order, order.receipt.productFiles)}</section>` : ''}
     <section class="production-section"><h3>Lịch sử</h3><ol class="production-history">${[...order.history].reverse().map((item) => `<li><strong>${escapeHtml(item.action === 'Duyệt' && item.stage === 'approval-1' ? 'Đã duyệt cấp 1' : item.action === 'Duyệt' && item.stage === 'approval-2' ? 'Đã duyệt cấp 2' : item.action)}</strong><span>${escapeHtml(item.name)} · ${formatDateTime(item.at)}</span>${item.note ? `<p>${escapeHtml(item.note)}</p>` : ''}</li>`).join('')}</ol></section>`;
   detailModal.hidden = false;
+  document.querySelector('.production-content').classList.add('is-detail-view');
+  detailModal.scrollIntoView({ block: 'start' });
+  const url = new URL(location.href);
+  url.searchParams.set('id', order.id);
+  url.searchParams.delete('view');
+  const historyMode = options.historyMode || 'push';
+  if (historyMode === 'push') history.pushState({ productionView: 'detail', orderId: order.id }, '', url);
+  else if (historyMode === 'replace') history.replaceState({ productionView: 'detail', orderId: order.id }, '', url);
   updateLossPreview();
   initializeApprovalSignature();
   initializeFinalQuantityEditor(order);
+}
+
+function closeDetail(options = {}) {
+  detailModal.hidden = true;
+  delete detailModal.dataset.orderId;
+  document.querySelector('.production-content').classList.remove('is-detail-view');
+  if (options.navigate !== false && history.state?.productionView === 'detail') {
+    history.back();
+    return;
+  }
+  const url = new URL(location.href);
+  url.searchParams.delete('id');
+  url.searchParams.delete('view');
+  history.replaceState({ productionView: 'list' }, '', url);
+  document.querySelector('[data-search]').focus();
+}
+
+function closeCreate(options = {}) {
+  createModal.hidden = true;
+  resubmitOrderId = '';
+  document.querySelector('.production-content').classList.remove('is-create-view');
+  if (options.navigate !== false && history.state?.productionView === 'create') {
+    history.back();
+    return;
+  }
+  const url = new URL(location.href);
+  url.searchParams.delete('view');
+  url.searchParams.delete('id');
+  history.replaceState({ productionView: 'list' }, '', url);
+  document.querySelector('[data-search]').focus();
 }
 
 // In phiếu đề xuất sản xuất (BM01/QT.SX.01) trên khổ A4 qua iframe ẩn.
@@ -783,7 +837,7 @@ function printProposal(order) {
   <section class="page back">
     <h1 class="back-title">BẢNG SỐ LƯỢNG ĐỀ XUẤT THEO SIZE</h1>
     <p class="back-code"><b>Mã SP:</b> ${escapeHtml(proposal.productCode)}</p>
-    ${productionQuantityTable(order.proposal, order.fabrics)}
+    ${productionQuantityTable(order.proposal, order.fabrics, { proposalEntry: ['approval-1', 'approval-2'].includes(order.status) })}
     <span class="page-label">Mặt 2/2</span>
   </section>
   </body></html>`;
@@ -1165,7 +1219,8 @@ createForm.addEventListener('input', () => {
   createForm.querySelector('[data-back-product-code]').textContent = createForm.elements.productCode.value.trim();
 });
 
-function openCreate(order = null) {
+function openCreate(order = null, options = {}) {
+  const historyMode = options.historyMode || 'push';
   createForm.reset();
   clearSignature();
   variantRows.innerHTML = '';
@@ -1196,8 +1251,20 @@ function openCreate(order = null) {
   }
   productImageInput.required = !existingProductImage;
   createForm.dispatchEvent(new Event('input'));
-  detailModal.hidden = true;
+  if (historyMode !== 'none') closeDetail({ navigate: false });
+  else {
+    detailModal.hidden = true;
+    delete detailModal.dataset.orderId;
+    document.querySelector('.production-content').classList.remove('is-detail-view');
+  }
   createModal.hidden = false;
+  document.querySelector('.production-content').classList.add('is-create-view');
+  const url = new URL(location.href);
+  url.searchParams.delete('id');
+  url.searchParams.set('view', 'create');
+  if (historyMode === 'push') history.pushState({ productionView: 'create' }, '', url);
+  else if (historyMode === 'replace') history.replaceState({ productionView: 'create' }, '', url);
+  createModal.scrollIntoView({ block: 'start' });
   createForm.elements.productCode.focus();
 }
 
@@ -1234,10 +1301,10 @@ createForm.addEventListener('submit', async (event) => {
     const result = resubmitOrderId
       ? await request(`/api/production/${resubmitOrderId}/action`, { method: 'POST', body: JSON.stringify({ action: 'resubmit', ...data }) })
       : await request('/api/production', { method: 'POST', body: JSON.stringify(data) });
-    createModal.hidden = true;
+    closeCreate({ navigate: false });
     activeTab = 'all';
     await load();
-    openDetail(result.order.id);
+    openDetail(result.order.id, { historyMode: 'replace' });
   } catch (error) {
     createError.textContent = error.message;
   } finally {
@@ -1284,9 +1351,19 @@ settingsForm.addEventListener('submit', async (event) => {
 
 document.querySelector('[data-open-create]').addEventListener('click', () => openCreate());
 document.querySelector('[data-open-settings]').addEventListener('click', openSettings);
-document.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', () => { button.closest('.production-modal').hidden = true; }));
+document.querySelectorAll('[data-close-create]').forEach((button) => button.addEventListener('click', closeCreate));
+document.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', () => {
+  if (button.closest('[data-detail-modal]')) return closeDetail();
+  const modal = button.closest('.production-modal');
+  if (modal) modal.hidden = true;
+}));
 document.querySelectorAll('.production-modal').forEach((modal) => modal.addEventListener('click', (event) => { if (event.target === modal) modal.hidden = true; }));
-document.addEventListener('keydown', (event) => { if (event.key === 'Escape') document.querySelectorAll('.production-modal').forEach((modal) => { modal.hidden = true; }); });
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (!detailModal.hidden) closeDetail();
+  if (!createModal.hidden) closeCreate();
+  document.querySelectorAll('.production-modal').forEach((modal) => { modal.hidden = true; });
+});
 document.querySelector('[data-tabs]').addEventListener('click', (event) => {
   const tab = event.target.closest('[data-tab]');
   if (!tab) return;
@@ -1317,5 +1394,23 @@ list.addEventListener('click', (event) => {
 });
 
 document.addEventListener('gusa:production-changed', () => load());
+
+window.addEventListener('popstate', () => {
+  if (!state) return;
+  const params = new URLSearchParams(location.search);
+  const orderId = params.get('id');
+  const view = params.get('view');
+  if (orderId) {
+    openDetail(orderId, { historyMode: 'none' });
+  } else if (view === 'create') {
+    openCreate(null, { historyMode: 'none' });
+  } else {
+    detailModal.hidden = true;
+    createModal.hidden = true;
+    delete detailModal.dataset.orderId;
+    document.querySelector('.production-content').classList.remove('is-detail-view', 'is-create-view');
+  }
+});
+
 load();
 })();
