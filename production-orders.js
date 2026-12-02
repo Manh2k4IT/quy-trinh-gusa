@@ -4,36 +4,36 @@ const crypto = require("node:crypto");
 
 // QT.SX.01 — từ lập đề xuất sản xuất đến tiếp nhận sản phẩm.
 const stages = {
-  "approval-1": { label: "Chờ duyệt cấp 1", role: "approval-1", step: "Bước 3" },
-  "approval-2": { label: "Chờ duyệt cấp 2", role: "approval-2", step: "Bước 4" },
-  "fabric-prep-before-wash": { label: "Soạn vải", role: "fabric-prep", step: "Bước 5" },
-  reconcile: { label: "Đối chiếu sau wash", role: "reconcile", step: "Bước 3" },
-  "fabric-prep": { label: "Xác nhận bảng sau wash", role: "fabric-prep", step: "Bước 4" },
-  handover: { label: "BÀN GIAO ĐỀ XUẤT SẢN XUẤT", role: "handover", step: "Bước 11–12" },
-  "workshop-receive": { label: "Xưởng nhận & báo giá", role: "workshop-receive", step: "Bước 12–14" },
-  "selling-price": { label: "Tính giá bán", role: "selling-price", step: "Bước 6" },
+  "approval-1": { label: "Chờ duyệt cấp 1", role: "approval-1", step: "Bước 1" },
+  "approval-2": { label: "Chờ duyệt cấp 2", role: "approval-2", step: "Bước 2" },
+  "fabric-prep-before-wash": { label: "Soạn vải", role: "fabric-prep", step: "Bước 3" },
+  reconcile: { label: "Đối chiếu sau wash", role: "reconcile", step: "Bước 4" },
+  "fabric-prep": { label: "Xác nhận bảng sau wash", role: "fabric-prep", step: "Bước 5" },
+  handover: { label: "BÀN GIAO ĐỀ XUẤT SẢN XUẤT", role: "handover", step: "Bước 6" },
+  "workshop-receive": { label: "Xưởng nhận & báo giá", role: "workshop-receive", step: "Bước 7" },
+  "selling-price": { label: "Tính giá bán", role: "selling-price", step: "Bước 8" },
   "print-label": { label: "In tem", role: "print-label", step: "Bước 10" },
-  "in-production": { label: "Đang sản xuất", role: "production-complete", step: "Bước 7" },
-  "final-approval-2": { label: "Duyệt cấp 2", role: "final-approval-2", step: "Giữa Bước 7–8" },
-  "product-receive": { label: "Tiếp nhận sản phẩm", role: "product-receive", step: "Bước 8" },
+  "in-production": { label: "Đang sản xuất", role: "production-complete", step: "Bước 11" },
+  "final-approval-2": { label: "Duyệt cấp 2", role: "final-approval-2", step: "Bước 9" },
+  "product-receive": { label: "Tiếp nhận sản phẩm", role: "product-receive", step: "Bước 12" },
   completed: { label: "Hoàn tất", role: null, step: "Hoàn tất" },
   rejected: { label: "Bị từ chối", role: "create", step: "Sửa & gửi lại" },
 };
 const stageOrder = ["approval-1", "approval-2", "fabric-prep-before-wash", "reconcile", "fabric-prep", "handover", "workshop-receive", "selling-price", "final-approval-2", "print-label", "in-production", "product-receive"];
 // Phân công theo từng bước của QT.SX.01.
 const roles = {
-  create: { label: "Bước 1–2 · Lập & ký phiếu đề xuất sản xuất", hint: "Thống kê mã cần sản xuất, lập phiếu, ký tên; sửa & gửi lại khi bị từ chối." },
-  "approval-1": { label: "Bước 3 · Duyệt cấp 1", hint: "Duyệt hoặc từ chối kế hoạch sản xuất." },
-  "approval-2": { label: "Bước 4 · Duyệt cấp 2", hint: "Duyệt sau khi cấp 1 đã duyệt." },
-  reconcile: { label: "Bước 3 · Đối chiếu sau wash", hint: "Nhập số mét sau wash, kiểm hao hụt và xác nhận ERPNext." },
-  "fabric-prep": { label: "Bước 5 · Soạn vải", hint: "Dùng cho bước soạn vải trước wash và xác nhận lại bảng số lượng theo size sau đối chiếu." },
-  handover: { label: "Bước 11–12 · BÀN GIAO ĐỀ XUẤT SẢN XUẤT", hint: "Ký phiếu, bàn giao bộ đề xuất và vải, chụp ảnh xác nhận." },
-  "workshop-receive": { label: "Bước 12–14 · Xưởng nhận vải & báo giá", hint: "Xác nhận đã nhận, nhập đơn giá và ngày giao dự kiến." },
-  "selling-price": { label: "Bước 6 · Tính giá bán", hint: "Kế toán nhập giá bán theo sản phẩm." },
+  create: { label: "Lập & ký phiếu đề xuất sản xuất", hint: "Thống kê mã cần sản xuất, lập phiếu, ký tên; sửa & gửi lại khi bị từ chối." },
+  "approval-1": { label: "Bước 1 · Duyệt cấp 1", hint: "Duyệt hoặc từ chối kế hoạch sản xuất." },
+  "approval-2": { label: "Bước 2 · Duyệt cấp 2", hint: "Duyệt sau khi cấp 1 đã duyệt." },
+  "fabric-prep": { label: "Bước 3 · Soạn vải", hint: "Phụ trách soạn vải ở bước 3 và xác nhận bảng số lượng theo size ở bước 5, sau đối chiếu bước 4." },
+  reconcile: { label: "Bước 4 · Đối chiếu sau wash", hint: "Nhập số mét sau wash, kiểm hao hụt và xác nhận ERPNext." },
+  handover: { label: "Bước 6 · Bàn giao đề xuất sản xuất", hint: "Ký phiếu, bàn giao bộ đề xuất và vải, chụp ảnh xác nhận." },
+  "workshop-receive": { label: "Bước 7 · Xưởng nhận vải & báo giá", hint: "Xác nhận đã nhận, nhập đơn giá và ngày giao dự kiến." },
+  "selling-price": { label: "Bước 8 · Tính giá bán", hint: "Kế toán nhập giá bán theo sản phẩm." },
+  "final-approval-2": { label: "Bước 9 · Duyệt cấp 2", hint: "Duyệt cấp 2 bằng chữ ký sau khi đã tính giá bán." },
   "print-label": { label: "Bước 10 · In tem", hint: "In tem sản phẩm và chụp ảnh xác nhận tem đã in." },
-  "production-complete": { label: "Bước 7 · Hoàn tất sản xuất", hint: "Báo hoàn tất khi xưởng đã sản xuất xong để chuyển sang tiếp nhận sản phẩm." },
-  "final-approval-2": { label: "Bước 8 · Duyệt cấp 2", hint: "Duyệt cấp 2 bằng chữ ký sau khi đã tính giá bán." },
-  "product-receive": { label: "Bước 8 · Tiếp nhận sản phẩm", hint: "Nhập số lượng thực nhận và tải ảnh chứng từ đã xác nhận cùng ảnh sản phẩm." },
+  "production-complete": { label: "Bước 11 · Hoàn tất sản xuất", hint: "Báo hoàn tất khi xưởng đã sản xuất xong để chuyển sang tiếp nhận sản phẩm." },
+  "product-receive": { label: "Bước 12 · Tiếp nhận sản phẩm", hint: "Nhập số lượng thực nhận và tải ảnh chứng từ đã xác nhận cùng ảnh sản phẩm." },
   "view-history": { label: "Quyền xem lại tiến độ quy trình", hint: "Xem hồ sơ, nhấn các bước 1, 2, 3… để xem người xử lý, thời gian, ghi chú và ảnh đã lưu." },
 };
 // Phân công cũ theo vai trò → bước tương ứng.
@@ -42,7 +42,7 @@ const maxWashLoss = 0.05;
 const maxFiles = 5;
 const maxFileBytes = 8 * 1024 * 1024;
 
-function createProductionOrders({ dataPath, users, getCurrentUser, isManagementUser, getUserKey, sendJson, send, notify, publish = () => {} }) {
+function createProductionOrders({ dataPath, users, getCurrentUser, isManagementUser, getUserKey, sendJson, send, notify, notifyGroup = async () => false, publish = () => {} }) {
   const ordersPath = dataPath("production-orders.json");
   const settingsPath = dataPath("production-settings.json");
   const filesDirectory = path.join(path.dirname(ordersPath), "production-files");
@@ -525,6 +525,8 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
             : `${order.code} · ${order.proposal.productCode} đang chờ bạn: ${roles[role].label}.`;
     notify(recipients, { title: "Quy trình sản xuất", body, path: `/production.html?id=${order.id}` })
       .catch((error) => console.error("Production notification failed:", error.message));
+    notifyGroup({ title: "Quy trình sản xuất", body, path: `/production.html?id=${order.id}` })
+      .catch((error) => console.error("Production group notification failed:", error.message));
   }
 
   function publicOrder(order, user) {

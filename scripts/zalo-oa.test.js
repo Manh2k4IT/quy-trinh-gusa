@@ -110,6 +110,36 @@ test("sends payment messages to the payment group when configured", async () => 
   }
 });
 
+test("sends production notifications only to the dedicated production group", async () => {
+  const dataDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "gusa-zalo-production-test-"));
+  const bodies = [];
+  const fetchImpl = async (url, options) => {
+    if (url === "https://oauth.zaloapp.com/v4/oa/access_token") return Response.json({ access_token: "t", refresh_token: "r", expires_in: 3600 });
+    bodies.push(JSON.parse(options.body));
+    return Response.json({ error: 0 });
+  };
+  try {
+    const client = createZaloClient({ env: { ...baseEnv, ZALO_PRODUCTION_GROUP_ID: "production-group" }, dataDirectory, fetchImpl, logger: { warn() {}, error() {} } });
+    await client.sendGroupMessage("production update", { kind: "production" });
+    await client.sendGroupMessage("general update");
+    assert.deepEqual(bodies.map((body) => body.recipient.group_id), ["production-group", "group-id"]);
+  } finally {
+    fs.rmSync(dataDirectory, { recursive: true });
+  }
+});
+
+test("does not fall back to the general group for production notifications", async () => {
+  let calls = 0;
+  const client = createZaloClient({
+    env: baseEnv,
+    dataDirectory: os.tmpdir(),
+    fetchImpl: async () => { calls += 1; throw new Error("Unexpected request"); },
+    logger: { warn() {}, error() {} },
+  });
+  assert.equal(await client.sendGroupMessage("production update", { kind: "production" }), false);
+  assert.equal(calls, 0);
+});
+
 test("surfaces API failures without exposing credentials in the error", async () => {
   const dataDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "gusa-zalo-failure-test-"));
   const fetchImpl = async (url) => url === "https://oauth.zaloapp.com/v4/oa/access_token"

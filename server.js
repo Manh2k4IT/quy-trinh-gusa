@@ -1911,7 +1911,21 @@ const workReports = createWorkReports({ dataPath, users, getCurrentUser, isManag
 const documents = createDocuments({ dataPath, getCurrentUser, isManagementUser, sendJson, send, getUserKey: getAttendanceUserKey });
 // Reminds people who have not submitted a work report due today, an hour before its deadline.
 setInterval(() => { workReports.sendReminders().catch((error) => console.error("Work report reminders failed:", error.message)); }, 5 * 60 * 1000).unref();
-const productionOrders = createProductionOrders({ dataPath, users, getCurrentUser, isManagementUser, getUserKey: getAttendanceUserKey, sendJson, send, notify: sendUserNotification, publish: () => proposalEventClients.forEach((client) => client.response.write("event: production\ndata: {}\n\n")) });
+const productionOrders = createProductionOrders({
+  dataPath,
+  users,
+  getCurrentUser,
+  isManagementUser,
+  getUserKey: getAttendanceUserKey,
+  sendJson,
+  send,
+  notify: sendUserNotification,
+  notifyGroup: ({ title, body, path: targetPath }) => zaloClient.sendGroupMessage(
+    `${title}\n${body}\nXem trên Gusa: ${(publicUrl || "https://quytrinh.gusa.vn").replace(/\/$/, "")}${targetPath}`,
+    { kind: "production" },
+  ),
+  publish: () => proposalEventClients.forEach((client) => client.response.write("event: production\ndata: {}\n\n")),
+});
 
 async function sendZaloApprovedToGroup(proposal) {
   const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", payment: "Thanh toán" };

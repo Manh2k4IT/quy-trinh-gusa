@@ -16,7 +16,7 @@ const order = (status) => ({
   history: [],
 });
 
-function setup(initialOrder, role) {
+function setup(initialOrder, role, { notifyGroup = async () => false } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "production-orders-test-"));
   const orderFile = path.join(directory, "production-orders.json");
   fs.writeFileSync(orderFile, JSON.stringify([initialOrder]));
@@ -30,6 +30,7 @@ function setup(initialOrder, role) {
     sendJson: (res, status, body) => { res.status = status; res.body = body; },
     send: (res, status, body) => { res.status = status; res.body = body; },
     notify: async () => {},
+    notifyGroup,
   });
   return { api, orderFile, cleanup: () => fs.rmSync(directory, { recursive: true, force: true }) };
 }
@@ -74,7 +75,10 @@ async function getFile(api, fileId) {
 }
 
 test("proposal color is saved separately from fabric rows", async () => {
-  const fixture = setup(order("approval-1"), "create");
+  const groupNotifications = [];
+  const fixture = setup(order("approval-1"), "create", {
+    notifyGroup: async (message) => { groupNotifications.push(message); return true; },
+  });
   try {
     const response = await postCreate(fixture.api, {
       date: "2026-11-27",
@@ -98,6 +102,10 @@ test("proposal color is saved separately from fabric rows", async () => {
     assert.equal(response.body.order.proposal.technicalRows[0].color, "Đỏ");
     assert.equal(response.body.order.proposal.technicalRows[0].item, "");
     assert.deepEqual(response.body.order.fabrics, []);
+    assert.equal(groupNotifications.length, 1);
+    assert.equal(groupNotifications[0].title, "Quy trình sản xuất");
+    assert.match(groupNotifications[0].body, /đang chờ bạn: Bước 1 · Duyệt cấp 1/);
+    assert.equal(groupNotifications[0].path, `/production.html?id=${response.body.order.id}`);
   } finally {
     fixture.cleanup();
   }
@@ -270,6 +278,31 @@ test("fabric prep is the third workflow stage and precedes post-wash reconciliat
       "fabric-prep-before-wash",
       "reconcile",
     ]);
+    assert.deepEqual(Object.keys(response.body.roles), [
+      "create",
+      "approval-1",
+      "approval-2",
+      "fabric-prep",
+      "reconcile",
+      "handover",
+      "workshop-receive",
+      "selling-price",
+      "final-approval-2",
+      "print-label",
+      "production-complete",
+      "product-receive",
+      "view-history",
+    ]);
+    assert.deepEqual(
+      ["approval-1", "approval-2", "fabric-prep-before-wash", "reconcile", "fabric-prep", "handover", "workshop-receive", "selling-price", "final-approval-2", "print-label", "in-production", "product-receive"]
+        .map((stage) => response.body.stages[stage].step),
+      ["Bước 1", "Bước 2", "Bước 3", "Bước 4", "Bước 5", "Bước 6", "Bước 7", "Bước 8", "Bước 9", "Bước 10", "Bước 11", "Bước 12"],
+    );
+    assert.equal(response.body.roles["fabric-prep"].label, "Bước 3 · Soạn vải");
+    assert.match(response.body.roles["fabric-prep"].hint, /bước 5/);
+    assert.equal(response.body.roles.reconcile.label, "Bước 4 · Đối chiếu sau wash");
+    assert.equal(response.body.roles["final-approval-2"].label, "Bước 9 · Duyệt cấp 2");
+    assert.equal(response.body.roles["product-receive"].label, "Bước 12 · Tiếp nhận sản phẩm");
     assert.deepEqual(response.body.stageOrder.slice(-3), ["print-label", "in-production", "product-receive"]);
     assert.equal(response.body.stages.handover.label, "BÀN GIAO ĐỀ XUẤT SẢN XUẤT");
   } finally {

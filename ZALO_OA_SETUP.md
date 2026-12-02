@@ -25,6 +25,7 @@ Set these variables in the server's secret/environment configuration:
 | `ZALO_GROUP_ID` | Active OA-managed GMF group ID |
 | `ZALO_PAYMENT_GROUP_ID` | Optional GMF group for payment proposals (message and images); falls back to `ZALO_GROUP_ID` when empty |
 | `ZALO_APPROVED_GROUP_ID` | Optional GMF group that receives final-approved proposals (message and document images); nothing is sent when empty |
+| `ZALO_PRODUCTION_GROUP_ID` | Optional dedicated GMF group for production workflow notifications; nothing is sent when empty |
 | `ZALO_USER_ID_MAP` | JSON object mapping Gusa user IDs to Zalo OA user IDs |
 
 Example mapping shape only (replace with actual IDs in the deployment secret manager):
@@ -36,6 +37,8 @@ Example mapping shape only (replace with actual IDs in the deployment secret man
 The server refreshes OA access tokens as needed and stores the rotated access/refresh tokens encrypted in `DATA_DIR/zalo-oa-tokens.json`. The encryption key must remain stable across deploys, and `DATA_DIR` must be on persistent storage so a rotated refresh token is not lost. The initial refresh token is read from the environment only when the encrypted token file does not yet exist.
 
 If credentials or destinations are absent, Zalo notifications remain disabled and the normal Gusa proposal flow continues. API failures are logged without logging tokens or message credentials. Zalo's API may reject 1:1 messages when a recipient is outside the allowed interaction window; group delivery and direct-message delivery are handled independently.
+
+When `ZALO_PRODUCTION_GROUP_ID` is configured, the production workflow sends the current stage, order code, product code, and a link to the order whenever it is created, moves to another stage, is rejected/returned, or is completed. This destination is separate from the general, payment, and approved-proposal groups.
 
 ## Re-authorizing when the refresh token expires (error -14014)
 
