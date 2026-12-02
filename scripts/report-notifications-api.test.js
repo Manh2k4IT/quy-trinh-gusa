@@ -97,6 +97,16 @@ test("proposal notification links preserve their destination through sign-in", a
   assert.equal(authenticated.status, 200);
 });
 
+test("production notification links preserve the order ID through sign-in", async () => {
+  const target = "/production.html?id=order-123";
+  const response = await fetch(`${baseUrl}${target}`, { redirect: "manual" });
+  assert.equal(response.status, 302);
+  const location = new URL(response.headers.get("location"), baseUrl);
+  assert.equal(location.pathname, "/auth/google");
+  assert.equal(location.searchParams.get("returnTo"), target);
+  assert.equal((await request(target, "employee")).status, 200);
+});
+
 test("Admin and CEO bells include recent decisions for all employees", async () => {
   const decisions = async (role) => (await (await request("/api/notifications", role)).json()).items.filter((item) => item.id.startsWith("decision-"));
   for (const role of ["admin", "ceo"]) {

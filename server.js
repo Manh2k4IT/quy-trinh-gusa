@@ -47,6 +47,7 @@ process.on("unhandledRejection", (reason, promise) => {
 const port = Number(process.env.PORT || 5500);
 const applicationTimeZone = "Asia/Ho_Chi_Minh";
 const publicUrl = process.env.RENDER_EXTERNAL_URL;
+const canonicalPublicUrl = "https://quytrinh.gusa.vn";
 const redirectUri = process.env.GOOGLE_REDIRECT_URI || (publicUrl ? `${publicUrl}/auth/callback` : `http://localhost:${port}/auth/callback`);
 const fixedAdminEmail = "manh98627@gmail.com";
 const dataDirectory = process.env.DATA_DIR || (process.env.RENDER ? "/var/data" : process.cwd());
@@ -1923,7 +1924,7 @@ const productionOrders = createProductionOrders({
   notify: sendUserNotification,
   getLocalDateKey,
   notifyGroup: async ({ title, body, path: targetPath, order, includeProposalImage }) => {
-    const groupMessage = `${title}\n${body}\nXem trên Gusa: ${(publicUrl || "https://quytrinh.gusa.vn").replace(/\/$/, "")}${targetPath}`;
+    const groupMessage = `${title}\n${body}\nXem trên Gusa: ${canonicalPublicUrl}${targetPath}`;
     const sent = await zaloClient.sendGroupMessage(groupMessage, { kind: "production" });
     if (!sent || !includeProposalImage) return sent;
     const pages = await renderProductionOrderPages(order);
@@ -2793,7 +2794,14 @@ const server = http.createServer(async (req, res) => {
       const currentUser = getCurrentUser(req);
       if (!allowLocalDevAccess && (!currentUser || currentUser.status !== "active")) return redirect(res, "/");
     }
-    if (req.url === "/attendance-choice.html" || ["/report-choice.html", "/proposal-choice.html", "/process-choice.html", "/production.html", "/recruitment.html", "/documents.html", "/announcements.html", "/work-report.html", "/kpi.html"].includes(req.url.split("?")[0])) {
+    if (req.url.split("?")[0] === "/production.html") {
+      const currentUser = getCurrentUser(req);
+      if (!allowLocalDevAccess && (!currentUser || currentUser.status !== "active")) {
+        const requestUrl = new URL(req.url, `http://${req.headers.host}`);
+        return redirect(res, `/auth/google?returnTo=${encodeURIComponent(`${requestUrl.pathname}${requestUrl.search}`)}`);
+      }
+    }
+    if (req.url === "/attendance-choice.html" || ["/report-choice.html", "/proposal-choice.html", "/process-choice.html", "/recruitment.html", "/documents.html", "/announcements.html", "/work-report.html", "/kpi.html"].includes(req.url.split("?")[0])) {
       const currentUser = getCurrentUser(req);
       if (!allowLocalDevAccess && (!currentUser || currentUser.status !== "active")) return redirect(res, "/");
     }
