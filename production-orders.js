@@ -512,6 +512,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
   function notifyStage(order) {
     const role = stageRole(order);
     const recipients = usersWithRole(role || "create");
+    const assigneeNames = role ? recipients.map((person) => person.name || person.email).filter(Boolean) : [];
     const body = order.status === "in-production"
       ? `${order.code} · ${order.proposal.productCode}: ${order.labelPrint ? "đã in tem, có thể bắt đầu sản xuất" : "đã được duyệt giá cuối"}${order.workshop?.expectedDate ? `, giao dự kiến ${order.workshop.expectedDate.split("-").reverse().join("/")}` : ""}.`
       : order.status === "final-approval-2"
@@ -525,7 +526,18 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
             : `${order.code} · ${order.proposal.productCode} đang chờ bạn: ${roles[role].label}.`;
     notify(recipients, { title: "Quy trình sản xuất", body, path: `/production.html?id=${order.id}` })
       .catch((error) => console.error("Production notification failed:", error.message));
-    notifyGroup({ title: "Quy trình sản xuất", body, path: `/production.html?id=${order.id}` })
+    const groupBody = body.includes("đang chờ bạn:")
+          ? body.replace("đang chờ bạn:", `đang chờ xử lý bởi ${assigneeNames.join(", ") || "người chưa được phân công"}:`)
+          : role && assigneeNames.length
+            ? `${body}\nNgười được phân công: ${assigneeNames.join(", ")}.`
+            : body;
+    notifyGroup({
+          title: "Quy trình sản xuất",
+          body: groupBody,
+          path: `/production.html?id=${order.id}`,
+          order,
+          includeProposalImage: order.status === "approval-1",
+    })
       .catch((error) => console.error("Production group notification failed:", error.message));
   }
 

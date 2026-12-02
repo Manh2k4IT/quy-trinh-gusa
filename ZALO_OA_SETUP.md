@@ -38,7 +38,7 @@ The server refreshes OA access tokens as needed and stores the rotated access/re
 
 If credentials or destinations are absent, Zalo notifications remain disabled and the normal Gusa proposal flow continues. API failures are logged without logging tokens or message credentials. Zalo's API may reject 1:1 messages when a recipient is outside the allowed interaction window; group delivery and direct-message delivery are handled independently.
 
-When `ZALO_PRODUCTION_GROUP_ID` is configured, the production workflow sends the current stage, order code, product code, and a link to the order whenever it is created, moves to another stage, is rejected/returned, or is completed. This destination is separate from the general, payment, and approved-proposal groups.
+When `ZALO_PRODUCTION_GROUP_ID` is configured, the production workflow sends the current stage, order code, product code, assigned people's names, and a link to the order whenever it is created, moves to another stage, is rejected/returned, or is completed. On creation or resubmission, it also sends JPEG images of the proposal form pages. This destination is separate from the general, payment, and approved-proposal groups.
 
 ## Re-authorizing when the refresh token expires (error -14014)
 

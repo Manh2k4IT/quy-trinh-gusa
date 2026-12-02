@@ -115,14 +115,16 @@ test("sends production notifications only to the dedicated production group", as
   const bodies = [];
   const fetchImpl = async (url, options) => {
     if (url === "https://oauth.zaloapp.com/v4/oa/access_token") return Response.json({ access_token: "t", refresh_token: "r", expires_in: 3600 });
+    if (url.endsWith("/v2.0/oa/upload/image")) return Response.json({ error: 0, data: { attachment_id: "production-page" } });
     bodies.push(JSON.parse(options.body));
     return Response.json({ error: 0 });
   };
   try {
     const client = createZaloClient({ env: { ...baseEnv, ZALO_PRODUCTION_GROUP_ID: "production-group" }, dataDirectory, fetchImpl, logger: { warn() {}, error() {} } });
     await client.sendGroupMessage("production update", { kind: "production" });
+    await client.sendGroupImage(Buffer.from("image"), "image/png", "proposal page", { kind: "production" });
     await client.sendGroupMessage("general update");
-    assert.deepEqual(bodies.map((body) => body.recipient.group_id), ["production-group", "group-id"]);
+    assert.deepEqual(bodies.map((body) => body.recipient.group_id), ["production-group", "production-group", "group-id"]);
   } finally {
     fs.rmSync(dataDirectory, { recursive: true });
   }

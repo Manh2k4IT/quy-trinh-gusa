@@ -79,6 +79,9 @@ test("proposal color is saved separately from fabric rows", async () => {
   const fixture = setup(order("approval-1"), "create", {
     notifyGroup: async (message) => { groupNotifications.push(message); return true; },
   });
+  fs.writeFileSync(path.join(path.dirname(fixture.orderFile), "production-settings.json"), JSON.stringify({
+    assignees: { create: [user.id], "approval-1": [user.id] },
+  }));
   try {
     const response = await postCreate(fixture.api, {
       date: "2026-11-27",
@@ -104,8 +107,10 @@ test("proposal color is saved separately from fabric rows", async () => {
     assert.deepEqual(response.body.order.fabrics, []);
     assert.equal(groupNotifications.length, 1);
     assert.equal(groupNotifications[0].title, "Quy trình sản xuất");
-    assert.match(groupNotifications[0].body, /đang chờ bạn: Bước 1 · Duyệt cấp 1/);
+    assert.match(groupNotifications[0].body, /đang chờ xử lý bởi Người tiếp nhận: Bước 1 · Duyệt cấp 1/);
     assert.equal(groupNotifications[0].path, `/production.html?id=${response.body.order.id}`);
+    assert.equal(groupNotifications[0].includeProposalImage, true);
+    assert.equal(groupNotifications[0].order.code, response.body.order.code);
   } finally {
     fixture.cleanup();
   }

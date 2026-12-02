@@ -14,6 +14,7 @@ const { validateAllowedIps, getRequestIp, needsOfficeNetwork, getOfficeNetwork, 
 const { ATTENDANCE_SITES, normalizeAttendanceSite, getAttendanceShift, getCheckoutMinutes, formatShiftTime } = require("./attendance-schedule");
 const { getApprovalConfirmation } = require("./approval-confirmation");
 const { createZaloClient } = require("./zalo-oa");
+const { renderProductionOrderPages } = require("./production-order-document-image");
 const { createAttachmentStore } = require("./proposal-attachments");
 const { createProductionOrders } = require("./production-orders");
 const { createRecruitment } = require("./recruitment");
@@ -1920,10 +1921,20 @@ const productionOrders = createProductionOrders({
   sendJson,
   send,
   notify: sendUserNotification,
-  notifyGroup: ({ title, body, path: targetPath }) => zaloClient.sendGroupMessage(
-    `${title}\n${body}\nXem trên Gusa: ${(publicUrl || "https://quytrinh.gusa.vn").replace(/\/$/, "")}${targetPath}`,
-    { kind: "production" },
-  ),
+  notifyGroup: async ({ title, body, path: targetPath, order, includeProposalImage }) => {
+    const groupMessage = `${title}\n${body}\nXem trên Gusa: ${(publicUrl || "https://quytrinh.gusa.vn").replace(/\/$/, "")}${targetPath}`;
+    const sent = await zaloClient.sendGroupMessage(groupMessage, { kind: "production" });
+    if (!sent || !includeProposalImage) return sent;
+    const pages = await renderProductionOrderPages(order);
+    if (!pages.length) throw new Error("Không tạo được ảnh phiếu đề xuất sản xuất.");
+    for (const [index, page] of pages.entries()) {
+      const caption = `${order.code} · Phiếu đề xuất sản xuất · Trang ${index + 1}/${pages.length}`;
+      if (!await zaloClient.sendGroupImage(page, "image/jpeg", caption, { kind: "production" })) {
+        throw new Error(`Không gửi được ảnh phiếu đề xuất sản xuất trang ${index + 1}.`);
+      }
+    }
+    return true;
+  },
   publish: () => proposalEventClients.forEach((client) => client.response.write("event: production\ndata: {}\n\n")),
 });
 
