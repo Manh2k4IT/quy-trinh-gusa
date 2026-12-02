@@ -16,7 +16,7 @@ const order = (status) => ({
   history: [],
 });
 
-function setup(initialOrder, role, { notifyGroup = async () => false } = {}) {
+function setup(initialOrder, role, { notifyGroup = async () => false, getLocalDateKey } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "production-orders-test-"));
   const orderFile = path.join(directory, "production-orders.json");
   fs.writeFileSync(orderFile, JSON.stringify([initialOrder]));
@@ -31,6 +31,7 @@ function setup(initialOrder, role, { notifyGroup = async () => false } = {}) {
     send: (res, status, body) => { res.status = status; res.body = body; },
     notify: async () => {},
     notifyGroup,
+    getLocalDateKey,
   });
   return { api, orderFile, cleanup: () => fs.rmSync(directory, { recursive: true, force: true }) };
 }
@@ -111,6 +112,69 @@ test("proposal color is saved separately from fabric rows", async () => {
     assert.equal(groupNotifications[0].path, `/production.html?id=${response.body.order.id}`);
     assert.equal(groupNotifications[0].includeProposalImage, true);
     assert.equal(groupNotifications[0].order.code, response.body.order.code);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("delivery reminders are sent two days and one day before the expected date, once each", async () => {
+  const reminders = [];
+  let currentDate = "2027-12-29";
+  const initial = order("in-production");
+  initial.workshop = { expectedDate: "2027-12-31" };
+  const fixture = setup(initial, "production-complete", {
+    notifyGroup: async (reminder) => { reminders.push(reminder); return true; },
+    getLocalDateKey: () => currentDate,
+  });
+  try {
+    await fixture.api.sendDeliveryDateReminders();
+    await fixture.api.sendDeliveryDateReminders();
+    assert.equal(reminders.length, 1);
+    assert.equal(reminders[0].title, "Nhắc ngày giao dự kiến");
+    assert.match(reminders[0].body, /còn 2 ngày đến ngày giao dự kiến 31\/12\/2027/);
+    assert.match(reminders[0].body, /Người được phân công: Người tiếp nhận/);
+
+    currentDate = "2027-12-30";
+    await fixture.api.sendDeliveryDateReminders();
+    await fixture.api.sendDeliveryDateReminders();
+    assert.equal(reminders.length, 2);
+    assert.match(reminders[1].body, /còn 1 ngày đến ngày giao dự kiến 31\/12\/2027/);
+    const savedOrder = JSON.parse(fs.readFileSync(fixture.orderFile, "utf8"))[0];
+    assert.deepEqual(savedOrder.workshop.deliveryRemindersSent, ["2027-12-31:2", "2027-12-31:1"]);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("delivery reminders retry failed sends and skip completed orders", async () => {
+  let sent = false;
+  const reminders = [];
+  const initial = order("in-production");
+  initial.workshop = { expectedDate: "2027-12-31" };
+  const fixture = setup(initial, "production-complete", {
+    notifyGroup: async (reminder) => {
+      reminders.push(reminder);
+      return sent;
+    },
+    getLocalDateKey: () => "2027-12-29",
+  });
+  try {
+    await fixture.api.sendDeliveryDateReminders();
+    sent = true;
+    await fixture.api.sendDeliveryDateReminders();
+    assert.equal(reminders.length, 2);
+    assert.equal(JSON.parse(fs.readFileSync(fixture.orderFile, "utf8"))[0].workshop.deliveryRemindersSent.length, 1);
+
+    const savedOrders = JSON.parse(fs.readFileSync(fixture.orderFile, "utf8"));
+    savedOrders[0].status = "completed";
+    fs.writeFileSync(fixture.orderFile, JSON.stringify(savedOrders));
+    await fixture.api.sendDeliveryDateReminders();
+    assert.equal(reminders.length, 2);
+
+    savedOrders[0].status = "rejected";
+    fs.writeFileSync(fixture.orderFile, JSON.stringify(savedOrders));
+    await fixture.api.sendDeliveryDateReminders();
+    assert.equal(reminders.length, 2);
   } finally {
     fixture.cleanup();
   }

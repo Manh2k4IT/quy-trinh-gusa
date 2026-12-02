@@ -1921,6 +1921,7 @@ const productionOrders = createProductionOrders({
   sendJson,
   send,
   notify: sendUserNotification,
+  getLocalDateKey,
   notifyGroup: async ({ title, body, path: targetPath, order, includeProposalImage }) => {
     const groupMessage = `${title}\n${body}\nXem trên Gusa: ${(publicUrl || "https://quytrinh.gusa.vn").replace(/\/$/, "")}${targetPath}`;
     const sent = await zaloClient.sendGroupMessage(groupMessage, { kind: "production" });
@@ -1937,6 +1938,11 @@ const productionOrders = createProductionOrders({
   },
   publish: () => proposalEventClients.forEach((client) => client.response.write("event: production\ndata: {}\n\n")),
 });
+const sendProductionDeliveryReminders = () => {
+  productionOrders.sendDeliveryDateReminders().catch((error) => console.error("Production delivery reminders failed:", error.message));
+};
+sendProductionDeliveryReminders();
+setInterval(sendProductionDeliveryReminders, 5 * 60 * 1000).unref();
 
 async function sendZaloApprovedToGroup(proposal) {
   const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", payment: "Thanh toán" };

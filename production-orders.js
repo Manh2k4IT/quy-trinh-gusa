@@ -42,7 +42,7 @@ const maxWashLoss = 0.05;
 const maxFiles = 5;
 const maxFileBytes = 8 * 1024 * 1024;
 
-function createProductionOrders({ dataPath, users, getCurrentUser, isManagementUser, getUserKey, sendJson, send, notify, notifyGroup = async () => false, publish = () => {} }) {
+function createProductionOrders({ dataPath, users, getCurrentUser, isManagementUser, getUserKey, sendJson, send, notify, notifyGroup = async () => false, publish = () => {}, getLocalDateKey }) {
   const ordersPath = dataPath("production-orders.json");
   const settingsPath = dataPath("production-settings.json");
   const filesDirectory = path.join(path.dirname(ordersPath), "production-files");
@@ -130,6 +130,15 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     return number > 0 ? number : null;
   }
   const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ""));
+  function daysUntilDate(targetDate, currentDate) {
+    if (!isDate(targetDate) || !isDate(currentDate)) return null;
+    const targetTime = Date.parse(`${targetDate}T00:00:00Z`);
+    const currentTime = Date.parse(`${currentDate}T00:00:00Z`);
+    if (!Number.isFinite(targetTime) || !Number.isFinite(currentTime)
+      || new Date(targetTime).toISOString().slice(0, 10) !== targetDate
+      || new Date(currentTime).toISOString().slice(0, 10) !== currentDate) return null;
+    return (targetTime - currentTime) / 86400000;
+  }
 
   const sizeNumber = (value) => {
     const number = Number(String(value ?? "").trim().replace(",", "."));
@@ -541,6 +550,54 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
       .catch((error) => console.error("Production group notification failed:", error.message));
   }
 
+  let sendingDeliveryReminders = false;
+  async function sendDeliveryDateReminders() {
+    if (sendingDeliveryReminders) return;
+    sendingDeliveryReminders = true;
+    try {
+      const currentDate = getLocalDateKey ? getLocalDateKey() : todayKey();
+      for (const order of getOrders()) {
+        const expectedDate = order.workshop?.expectedDate;
+        if (!expectedDate || ["completed", "rejected"].includes(order.status)) continue;
+        const daysRemaining = daysUntilDate(expectedDate, currentDate);
+        if (![1, 2].includes(daysRemaining)) continue;
+        const reminderKey = `${expectedDate}:${daysRemaining}`;
+        const sentReminders = Array.isArray(order.workshop.deliveryRemindersSent)
+          ? order.workshop.deliveryRemindersSent
+          : [];
+        if (sentReminders.includes(reminderKey)) continue;
+
+        const role = stageRole(order);
+        const assigneeNames = role
+          ? usersWithRole(role).map((person) => person.name || person.email).filter(Boolean)
+          : [];
+        const dueDate = expectedDate.split("-").reverse().join("/");
+        const body = `${order.code} · ${order.proposal.productCode}: còn ${daysRemaining} ngày đến ngày giao dự kiến ${dueDate}.${stages[order.status] ? ` Tiến độ hiện tại: ${stages[order.status].label}.` : ""}${assigneeNames.length ? ` Người được phân công: ${assigneeNames.join(", ")}.` : ""}`;
+        const sent = await notifyGroup({
+          title: "Nhắc ngày giao dự kiến",
+          body,
+          path: `/production.html?id=${order.id}`,
+          order,
+        });
+        if (!sent) continue;
+
+        const latestOrders = getOrders();
+        const latestOrder = latestOrders.find((item) => item.id === order.id);
+        if (!latestOrder || latestOrder.workshop?.expectedDate !== expectedDate
+          || ["completed", "rejected"].includes(latestOrder.status)) continue;
+        const latestSentReminders = Array.isArray(latestOrder.workshop.deliveryRemindersSent)
+          ? latestOrder.workshop.deliveryRemindersSent
+          : [];
+        if (!latestSentReminders.includes(reminderKey)) {
+          latestOrder.workshop.deliveryRemindersSent = [...latestSentReminders, reminderKey];
+          saveOrders(latestOrders);
+        }
+      }
+    } finally {
+      sendingDeliveryReminders = false;
+    }
+  }
+
   function publicOrder(order, user) {
     const role = stageRole(order);
     const hasFinalApproval = Boolean(order.approvals?.["final-approval-2"]);
@@ -688,7 +745,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
       });
   }
 
-  return { handle, pendingFor, washLossAlertsFor, dataFiles: ["production-orders.json", "production-settings.json"] };
+  return { handle, pendingFor, washLossAlertsFor, sendDeliveryDateReminders, dataFiles: ["production-orders.json", "production-settings.json"] };
 }
 
 module.exports = { createProductionOrders };
