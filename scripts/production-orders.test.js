@@ -286,7 +286,10 @@ test("label printing requires a photo and advances to production", async () => {
 });
 
 test("approval level 1 requires and saves suggested selling price", async () => {
-  const fixture = setup(order("approval-1"), "approval-1");
+  const groupNotifications = [];
+  const fixture = setup(order("approval-1"), "approval-1", {
+    notifyGroup: async (message) => { groupNotifications.push(message); return true; },
+  });
   try {
     const missing = await postAction(fixture.api, "approve", {
       approvalName: "Người duyệt",
@@ -304,6 +307,8 @@ test("approval level 1 requires and saves suggested selling price", async () => 
     assert.equal(accepted.body.order.status, "approval-2");
     assert.equal(accepted.body.order.proposal.suggestedSellingPrice, 180000);
     assert.equal(accepted.body.order.proposal.approval1SuggestedSellingPrice, 180000);
+    assert.equal(groupNotifications.at(-1).includeProposalImage, false);
+    assert.match(groupNotifications.at(-1).body, /Bước vừa hoàn thành: Bước 1 — Người tiếp nhận \(Đã duyệt cấp 1\)/);
   } finally {
     fixture.cleanup();
   }
@@ -312,7 +317,10 @@ test("approval level 1 requires and saves suggested selling price", async () => 
 test("approval level 2 preserves the level 1 price and saves its own price", async () => {
   const initialOrder = order("approval-2");
   initialOrder.proposal.suggestedSellingPrice = 180000;
-  const fixture = setup(initialOrder, "approval-2");
+  const groupNotifications = [];
+  const fixture = setup(initialOrder, "approval-2", {
+    notifyGroup: async (message) => { groupNotifications.push(message); return true; },
+  });
   try {
     const missing = await postAction(fixture.api, "approve", {
       approvalName: "Người duyệt",
@@ -331,6 +339,8 @@ test("approval level 2 preserves the level 1 price and saves its own price", asy
     assert.equal(response.body.order.proposal.suggestedSellingPrice, 999999);
     assert.equal(response.body.order.proposal.approval1SuggestedSellingPrice, 180000);
     assert.equal(response.body.order.proposal.approval2SuggestedSellingPrice, 999999);
+    assert.equal(groupNotifications.at(-1).includeProposalImage, true);
+    assert.match(groupNotifications.at(-1).body, /Bước vừa hoàn thành: Bước 2 — Người tiếp nhận \(Đã duyệt cấp 2\)/);
   } finally {
     fixture.cleanup();
   }
@@ -380,7 +390,10 @@ test("fabric prep is the third workflow stage and precedes post-wash reconciliat
 });
 
 test("pre-wash fabric prep saves editable fields, ignores after-wash input, then reconciles", async () => {
-  const fixture = setup(order("fabric-prep-before-wash"), "fabric-prep");
+  const groupNotifications = [];
+  const fixture = setup(order("fabric-prep-before-wash"), "fabric-prep", {
+    notifyGroup: async (message) => { groupNotifications.push(message); return true; },
+  });
   try {
     fs.writeFileSync(fixture.orderFile.replace("production-orders.json", "production-settings.json"), JSON.stringify({
       assignees: { "fabric-prep": [user.id], reconcile: [user.id] },
@@ -398,6 +411,8 @@ test("pre-wash fabric prep saves editable fields, ignores after-wash input, then
     assert.equal(prepared.body.order.proposal.technicalRows[0].color, "Đỏ");
     assert.equal(prepared.body.order.fabrics[0].cutMeters, 10);
     assert.equal(prepared.body.order.fabrics[0].washedMeters, undefined);
+    assert.equal(groupNotifications[0].includeProposalImage, true);
+    assert.match(groupNotifications[0].body, /Bước vừa hoàn thành: Bước 3 — Người tiếp nhận/);
 
     const photo = { name: "proof.png", data: "data:image/png;base64,aGVsbG8=" };
     const reconciled = await postAction(fixture.api, "reconcile", {
@@ -411,13 +426,18 @@ test("pre-wash fabric prep saves editable fields, ignores after-wash input, then
     assert.equal(reconciled.body.order.proposal.technicalRows[0].actual, "9.5");
     assert.equal(reconciled.body.order.reconcile.photos.erp.length, 1);
     assert.equal(reconciled.body.order.reconcile.photos.proposalPrint.length, 1);
+    assert.equal(groupNotifications[1].includeProposalImage, true);
+    assert.match(groupNotifications[1].body, /Bước vừa hoàn thành: Bước 4 — Người tiếp nhận/);
   } finally {
     fixture.cleanup();
   }
 });
 
 test("workshop receive moves to selling price calculation", async () => {
-  const fixture = setup(order("workshop-receive"), "workshop-receive");
+  const groupNotifications = [];
+  const fixture = setup(order("workshop-receive"), "workshop-receive", {
+    notifyGroup: async (message) => { groupNotifications.push(message); return true; },
+  });
   try {
     const response = await postAction(fixture.api, "workshop-receive", {
       unitPrice: "90000",
@@ -425,6 +445,9 @@ test("workshop receive moves to selling price calculation", async () => {
     });
     assert.equal(response.status, 200);
     assert.equal(response.body.order.status, "selling-price");
+    assert.equal(response.body.order.proposal.deliveryDate, "2027-12-31");
+    assert.equal(groupNotifications[0].includeProposalImage, true);
+    assert.match(groupNotifications[0].body, /Bước vừa hoàn thành: Bước 7 — Người tiếp nhận/);
   } finally {
     fixture.cleanup();
   }

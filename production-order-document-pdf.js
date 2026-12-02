@@ -165,6 +165,7 @@ function drawProposalBack(doc, order) {
   const proposal = order.proposal;
   const contentX = mm(19);
   const contentWidth = doc.page.width - contentX * 2;
+  const proposalEntry = ["approval-1", "approval-2"].includes(order.status);
   doc.addPage({ size: "A4", margin: 0 });
 
   doc.font("Bold").fontSize(13.5).text("BẢNG SỐ LƯỢNG ĐỀ XUẤT THEO SIZE", contentX, mm(14), {
@@ -174,17 +175,42 @@ function drawProposalBack(doc, order) {
   drawLabelValue(doc, "MÃ SP:", proposal.productCode, contentX, mm(28), contentWidth, 9);
 
   const columns = sizeColumnsOf(proposal);
-  const rows = (proposal.technicalRows || []).filter((row) => row.color || sizeValuesOf(row, columns).some(Boolean));
+  const rows = (proposal.technicalRows || []).filter((row) => (proposalEntry
+    ? row.color || sizeValuesOf(row, columns).some(Boolean)
+    : row.item || row.requirement || row.actual || sizeValuesOf(row, columns).some(Boolean)));
   const tableRows = rows.length ? rows : [{}];
-  const sizeWidth = Math.max(4, Math.floor(70 / columns.length));
-  const widths = [contentWidth * 0.18, ...columns.map(() => contentWidth * sizeWidth / 100), contentWidth * 0.12];
-  const headers = ["Màu", ...columns, "Tổng cộng"];
+  const sizeWidth = Math.max(4, Math.floor((proposalEntry ? 70 : 40) / columns.length));
+  const widths = proposalEntry
+    ? [contentWidth * 0.18, ...columns.map(() => contentWidth * sizeWidth / 100), contentWidth * 0.12]
+    : [
+      contentWidth * 0.14,
+      contentWidth * 0.1,
+      contentWidth * 0.1,
+      ...columns.map(() => contentWidth * sizeWidth / 100),
+      contentWidth * 0.1,
+      contentWidth * 0.16,
+    ];
+  const headers = proposalEntry
+    ? ["Màu", ...columns, "Tổng cộng"]
+    : ["Mẫu vải", "Số m trước wash", "Số m sau wash", ...columns, "Tổng cộng", "Số lượng vải"];
   let y = mm(40);
   y = drawTableRow(doc, headers, widths, contentX, y, { header: true, fontSize: 7.5 });
   for (const row of tableRows) {
     const sizes = sizeValuesOf(row, columns);
     const total = sizes.reduce((sum, value) => sum + (Number(value) || 0), 0);
-    y = drawTableRow(doc, [display(row.color), ...sizes.map((value) => display(value, "0")), String(total)], widths, contentX, y, { fontSize: 7.5 });
+    const fabricNorm = Number(proposal.fabricNorm);
+    const fabricQuantity = Number.isFinite(fabricNorm) && fabricNorm > 0 ? formatNumber(total * fabricNorm) : "";
+    const values = proposalEntry
+      ? [display(row.color), ...sizes.map((value) => display(value, "0")), String(total)]
+      : [
+        display(row.item),
+        display(row.requirement),
+        display(row.actual || order.fabrics?.find((fabric) => String(fabric.fabricCode || "").trim().toLowerCase() === String(row.item || "").trim().toLowerCase())?.washedMeters),
+        ...sizes.map((value) => display(value, "0")),
+        String(total),
+        fabricQuantity,
+      ];
+    y = drawTableRow(doc, values, widths, contentX, y, { fontSize: 7.5 });
   }
 
   doc.font("Regular").fontSize(7).text("Mặt 2/2", contentX, doc.page.height - mm(12), {

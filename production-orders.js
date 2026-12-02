@@ -130,6 +130,46 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     return number > 0 ? number : null;
   }
   const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ""));
+  function proposalDocumentKey(order) {
+    const proposal = order.proposal || {};
+    return JSON.stringify({
+      proposalEntry: ["approval-1", "approval-2"].includes(order.status),
+      proposal: {
+        date: proposal.date,
+        productCode: proposal.productCode,
+        productName: proposal.productName,
+        reason: proposal.reason,
+        deliveryDate: proposal.deliveryDate,
+        sampleStatus: proposal.sampleStatus,
+        patternStatus: proposal.patternStatus,
+        imageStatus: proposal.imageStatus,
+        fabricNorm: proposal.fabricNorm,
+        sampleSize: proposal.sampleSize,
+        productImage: proposal.productImage,
+        changeNotes: proposal.changeNotes,
+        signatureName: proposal.signatureName,
+        signatureData: proposal.signatureData,
+        sizeColumns: proposal.sizeColumns,
+        technicalRows: (proposal.technicalRows || []).map((row) => ({
+          color: row.color,
+          item: row.item,
+          requirement: row.requirement,
+          actual: row.actual,
+          note: row.note,
+          sizes: row.sizes,
+          s: row.s,
+          m: row.m,
+          l: row.l,
+          xl: row.xl,
+          xxl: row.xxl,
+        })),
+      },
+      fabrics: (order.fabrics || []).map((fabric) => ({
+        fabricCode: fabric.fabricCode,
+        washedMeters: fabric.washedMeters,
+      })),
+    });
+  }
   function daysUntilDate(targetDate, currentDate) {
     if (!isDate(targetDate) || !isDate(currentDate)) return null;
     const targetTime = Date.parse(`${targetDate}T00:00:00Z`);
@@ -518,7 +558,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     return [...users.values()].filter((user) => user.status === "active" && ids.has(getUserKey(user)));
   }
 
-  function notifyStage(order) {
+  function notifyStage(order, { includeProposalImage = order.status === "approval-1" } = {}) {
     const role = stageRole(order);
     const recipients = usersWithRole(role || "create");
     const assigneeNames = role ? recipients.map((person) => person.name || person.email).filter(Boolean) : [];
@@ -540,12 +580,21 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
           : role && assigneeNames.length
             ? `${body}\nNgười được phân công: ${assigneeNames.join(", ")}.`
             : body;
+    const previousHistory = order.history?.at(-1);
+    const previousStepIndex = stageOrder.indexOf(previousHistory?.stage);
+    const currentStepIndex = stageOrder.indexOf(order.status);
+    const completedStep = stages[previousHistory?.stage]?.step;
+    const advancedOneStep = previousStepIndex >= 0 && currentStepIndex === previousStepIndex + 1;
+    const completedFinalStep = order.status === "completed" && previousHistory?.stage === "product-receive";
+    const completionLine = (advancedOneStep || completedFinalStep) && completedStep && previousHistory?.name
+      ? `Bước vừa hoàn thành: ${completedStep} — ${previousHistory.name}${previousHistory.action ? ` (${previousHistory.action})` : ""}.`
+      : "";
     notifyGroup({
           title: "Quy trình sản xuất",
-          body: groupBody,
+          body: [groupBody, completionLine].filter(Boolean).join("\n"),
           path: `/production.html?id=${order.id}`,
           order,
-          includeProposalImage: order.status === "approval-1",
+          includeProposalImage,
     })
       .catch((error) => console.error("Production group notification failed:", error.message));
   }
@@ -651,7 +700,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     addHistory(order, user, "Lập & ký đề xuất sản xuất");
     orders.unshift(order);
     saveOrders(orders);
-    notifyStage(order);
+    notifyStage(order, { includeProposalImage: true });
     publish();
     sendJson(res, 201, { order: publicOrder(order, user) });
   }
@@ -664,10 +713,12 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     const order = orders.find((item) => item.id === orderId);
     if (!order) return send(res, 404, "Không tìm thấy đề xuất sản xuất.");
     if (!canAct(user, order)) return send(res, 403, "Bước này không thuộc phân công của bạn.");
+    const previousDocument = proposalDocumentKey(order);
     const previous = stageRole(order);
     order.status = handler(order, user, payload);
+    const includeProposalImage = previousDocument !== proposalDocumentKey(order);
     saveOrders(orders);
-    if (stageRole(order) !== previous || order.status === "in-production") notifyStage(order);
+    if (stageRole(order) !== previous || order.status === "in-production") notifyStage(order, { includeProposalImage });
     publish();
     sendJson(res, 200, { order: publicOrder(order, user) });
   }
