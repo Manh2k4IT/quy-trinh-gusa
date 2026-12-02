@@ -2,14 +2,19 @@ const PDFDocument = require("pdfkit");
 
 const regularFont = require.resolve("dejavu-fonts-ttf/ttf/DejaVuSans.ttf");
 const boldFont = require.resolve("dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf");
+const mm = (value) => value * 72 / 25.4;
 
-function display(value, fallback = "—") {
+function display(value, fallback = "") {
   const result = String(value ?? "").trim();
   return result || fallback;
 }
 
 function formatDate(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(value || "")) ? value.split("-").reverse().join("/") : display(value);
+}
+
+function formatNumber(value) {
+  return value == null ? "" : Number(value).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
 }
 
 function imageBuffer(value, mimeType) {
@@ -21,38 +26,179 @@ function imageBuffer(value, mimeType) {
   return buffer;
 }
 
-function drawTableRow(doc, values, widths, y, isHeader, margin, contentWidth) {
-  const font = isHeader ? "Bold" : "Regular";
-  doc.font(font).fontSize(isHeader ? 8 : 9);
-  const heights = values.map((value, index) => doc.heightOfString(display(value, ""), {
-    width: widths[index] - 8,
-    align: "center",
-  }));
-  const height = Math.max(26, ...heights.map((item) => item + 10));
-  if (y + height > doc.page.height - margin) {
-    doc.addPage();
-    y = margin;
-  }
-  let x = margin;
+function sizeColumnsOf(proposal) {
+  const saved = Array.isArray(proposal?.sizeColumns) ? proposal.sizeColumns.filter((label) => String(label ?? "").trim()) : [];
+  if (saved.length) return saved;
+  const legacyKeys = ["s", "m", "l", "xl", "xxl"];
+  return (proposal?.technicalRows || []).some((row) => legacyKeys.some((key) => row[key]))
+    ? ["S", "M", "L", "XL", "XXL"]
+    : ["S"];
+}
+
+function sizeValuesOf(row, columns) {
+  return columns.map((label, index) => Array.isArray(row.sizes) ? row.sizes[index] ?? "" : row[String(label).toLowerCase()] ?? "");
+}
+
+function drawLabelValue(doc, label, value, x, y, width, fontSize = 10.5) {
+  doc.font("Bold").fontSize(fontSize);
+  const labelText = `${label} `;
+  const labelWidth = doc.widthOfString(labelText);
+  doc.text(labelText, x, y);
+  doc.font("Regular").fontSize(fontSize);
+  const valueText = display(value);
+  doc.text(valueText, x + labelWidth, y, { width: Math.max(0, width - labelWidth) });
+  return Math.max(
+    doc.heightOfString(labelText, { width }),
+    doc.heightOfString(valueText, { width: Math.max(0, width - labelWidth) }),
+  );
+}
+
+function drawTableRow(doc, values, widths, x, y, { header = false, minHeight = mm(8), fontSize = 7.5 } = {}) {
+  const padding = 4;
+  doc.font(header ? "Bold" : "Regular").fontSize(fontSize);
+  const heights = values.map((value, index) => doc.heightOfString(display(value), { width: widths[index] - padding * 2, align: "center" }));
+  const height = Math.max(minHeight, ...heights.map((item) => item + padding * 2));
+  let cellX = x;
   values.forEach((value, index) => {
-    doc.rect(x, y, widths[index], height).stroke();
-    const textHeight = heights[index];
-    doc.text(display(value, ""), x + 4, y + Math.max(5, (height - textHeight) / 2), {
-      width: widths[index] - 8,
+    doc.rect(cellX, y, widths[index], height).stroke();
+    doc.text(display(value), cellX + padding, y + Math.max(padding, (height - heights[index]) / 2), {
+      width: widths[index] - padding * 2,
       align: "center",
     });
-    x += widths[index];
+    cellX += widths[index];
   });
   return y + height;
 }
 
+function drawProposalFront(doc, order) {
+  const proposal = order.proposal;
+  const contentX = mm(19);
+  const contentWidth = doc.page.width - contentX * 2;
+  const dateY = mm(10);
+  const titleY = mm(11.5);
+  const title = "PHIẾU ĐỀ XUẤT SẢN XUẤT";
+
+  doc.font("Regular").fontSize(8.25);
+  doc.font("Bold").text("NGÀY ĐỀ XUẤT:", contentX, dateY, { continued: true });
+  doc.font("Regular").text(` ${formatDate(proposal.date)}`);
+  doc.font("Bold").fontSize(12.75).text(title, contentX, titleY, { width: contentWidth, align: "center" });
+
+  let y = titleY + mm(2.8) + 15;
+  const rowHeight = drawLabelValue(doc, "MÃ SP:", proposal.productCode, contentX, y, contentWidth * 0.52, 10.5);
+  drawLabelValue(doc, "TÊN SP:", proposal.productName, contentX + contentWidth * 0.52, y, contentWidth * 0.48, 10.5);
+  y += Math.max(rowHeight, 14);
+  y += drawLabelValue(doc, "LÝ DO SẢN XUẤT:", proposal.reason || "Đơn sản xuất bán tại shop", contentX, y, contentWidth, 10.5) + 1;
+  if (proposal.deliveryDate) {
+    y += drawLabelValue(doc, "NGÀY GIAO HÀNG DỰ KIẾN:", formatDate(proposal.deliveryDate), contentX, y, contentWidth, 10.5) + 1;
+  }
+
+  doc.font("Bold").fontSize(9.75).text("TÌNH TRẠNG", contentX, y);
+  y += 13;
+  const statuses = [
+    `- Mẫu thực tế: ${display(proposal.sampleStatus, "Có")}`,
+    `- Rập: ${display(proposal.patternStatus, "Có")}`,
+    `- Hình ảnh SP: ${display(proposal.imageStatus, "Có")}`,
+    `- Định mức: ${formatNumber(proposal.fabricNorm)} m`,
+    `- Size mẫu: ${display(proposal.sampleSize)}`,
+  ];
+  doc.font("Regular").fontSize(9);
+  for (const status of statuses) {
+    doc.text(status, contentX + mm(11), y);
+    y += 10.1;
+  }
+
+  const photoX = contentX;
+  const photoY = y + mm(3);
+  const photoWidth = mm(58);
+  const photoHeight = mm(63);
+  const photo = imageBuffer(proposal.productImage, "jpeg") || imageBuffer(proposal.productImage, "png");
+  if (photo) {
+    doc.image(photo, photoX, photoY, { fit: [photoWidth, photoHeight], align: "center", valign: "center" });
+  } else {
+    doc.rect(photoX, photoY, photoWidth, photoHeight).stroke();
+    doc.font("Regular").fontSize(8).text("Ảnh sản phẩm / mẫu", photoX + 4, photoY + photoHeight / 2 - 5, {
+      width: photoWidth - 8,
+      align: "center",
+    });
+  }
+
+  const changes = (proposal.changeNotes || [])
+    .map((row) => typeof row === "string" ? { content: "", detail: row } : row)
+    .filter((row) => row.content || row.detail);
+  const changeRows = changes.length ? changes : [{}, {}];
+  const tableX = contentX;
+  const tableY = photoY + photoHeight + 7;
+  const columnWidths = [contentWidth * 0.09, contentWidth * 0.35, contentWidth * 0.56];
+  let tableBottom = drawTableRow(doc, ["STT", "Nội dung", "Chi tiết thay đổi so với mẫu"], columnWidths, tableX, tableY, {
+    header: true,
+    minHeight: mm(6),
+    fontSize: 8.25,
+  });
+  for (const [index, row] of changeRows.entries()) {
+    tableBottom = drawTableRow(doc, [
+      String(index + 1),
+      display(row.content),
+      display(row.detail),
+    ], columnWidths, tableX, tableBottom, { minHeight: mm(7), fontSize: 8.25 });
+  }
+
+  const signY = tableBottom + mm(3.5);
+  const signWidth = contentWidth / 3;
+  const headings = ["TP. KINH DOANH", "NGƯỜI ĐỀ XUẤT", "BP. SẢN XUẤT"];
+  const signature = imageBuffer(proposal.signatureData, "png");
+  headings.forEach((heading, index) => {
+    const x = contentX + index * signWidth;
+    doc.font("Bold").fontSize(9).text(heading, x, signY, { width: signWidth, align: "center" });
+    if (index === 1 && signature) {
+      doc.image(signature, x + 12, signY + 10, { fit: [signWidth - 24, mm(15)], align: "center", valign: "center" });
+    }
+    doc.font("Regular").fontSize(7.5).text(
+      index === 1 ? `Họ và tên: ${display(proposal.signatureName)}` : "Họ và tên: ____________________",
+      x,
+      signY + mm(17),
+      { width: signWidth, align: "center" },
+    );
+  });
+}
+
+function drawProposalBack(doc, order) {
+  const proposal = order.proposal;
+  const contentX = mm(19);
+  const contentWidth = doc.page.width - contentX * 2;
+  doc.addPage({ size: "A4", margin: 0 });
+
+  doc.font("Bold").fontSize(13.5).text("BẢNG SỐ LƯỢNG ĐỀ XUẤT THEO SIZE", contentX, mm(14), {
+    width: contentWidth,
+    align: "center",
+  });
+  drawLabelValue(doc, "MÃ SP:", proposal.productCode, contentX, mm(28), contentWidth, 9);
+
+  const columns = sizeColumnsOf(proposal);
+  const rows = (proposal.technicalRows || []).filter((row) => row.color || sizeValuesOf(row, columns).some(Boolean));
+  const tableRows = rows.length ? rows : [{}];
+  const sizeWidth = Math.max(4, Math.floor(70 / columns.length));
+  const widths = [contentWidth * 0.18, ...columns.map(() => contentWidth * sizeWidth / 100), contentWidth * 0.12];
+  const headers = ["Màu", ...columns, "Tổng cộng"];
+  let y = mm(40);
+  y = drawTableRow(doc, headers, widths, contentX, y, { header: true, fontSize: 7.5 });
+  for (const row of tableRows) {
+    const sizes = sizeValuesOf(row, columns);
+    const total = sizes.reduce((sum, value) => sum + (Number(value) || 0), 0);
+    y = drawTableRow(doc, [display(row.color), ...sizes.map((value) => display(value, "0")), String(total)], widths, contentX, y, { fontSize: 7.5 });
+  }
+
+  doc.font("Regular").fontSize(7).text("Mặt 2/2", contentX, doc.page.height - mm(12), {
+    width: contentWidth,
+    align: "right",
+  });
+}
+
 function createProductionOrderPdf(order) {
   if (!order?.proposal || !order.code) return Promise.reject(new Error("Hồ sơ đề xuất sản xuất không hợp lệ."));
-  const proposal = order.proposal;
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: "A4",
-      margin: 40,
+      margin: 0,
       info: { Title: `${order.code} - Phiếu đề xuất sản xuất`, Author: "Gusa" },
     });
     const chunks = [];
@@ -62,84 +208,8 @@ function createProductionOrderPdf(order) {
     try {
       doc.registerFont("Regular", regularFont);
       doc.registerFont("Bold", boldFont);
-      const margin = 40;
-      const contentWidth = doc.page.width - margin * 2;
-      const field = (label, value) => {
-        doc.font("Bold").fontSize(10).text(`${label}: `, { continued: true });
-        doc.font("Regular").text(display(value));
-        doc.moveDown(0.2);
-      };
-
-      doc.font("Bold").fontSize(16).text("PHIẾU ĐỀ XUẤT SẢN XUẤT", { align: "center" });
-      doc.moveDown(0.4);
-      doc.font("Regular").fontSize(10).text(`Mã phiếu: ${order.code}`, { continued: true });
-      doc.text(`Ngày đề xuất: ${formatDate(proposal.date)}`, { align: "right" });
-      doc.moveDown(0.5);
-      field("Mã sản phẩm", proposal.productCode);
-      field("Tên sản phẩm", proposal.productName);
-      field("Lý do sản xuất", proposal.reason);
-      field("Số lượng đề xuất", proposal.quantity);
-      field("Ngày giao dự kiến", proposal.deliveryDate ? formatDate(proposal.deliveryDate) : "");
-      field("Tình trạng mẫu / rập / hình ảnh", `${display(proposal.sampleStatus)} / ${display(proposal.patternStatus)} / ${display(proposal.imageStatus)}`);
-      field("Định mức vải / size mẫu", `${display(proposal.fabricNorm)} m / ${display(proposal.sampleSize)}`);
-      if (proposal.fabric || proposal.color) field("Vải / màu", [proposal.fabric, proposal.color].filter(Boolean).join(" / "));
-
-      const photoY = doc.y + 4;
-      const photoWidth = 160;
-      const photoHeight = 112;
-      doc.rect(margin, photoY, photoWidth, photoHeight).stroke();
-      const photo = imageBuffer(proposal.productImage, "png") || imageBuffer(proposal.productImage, "jpeg");
-      if (photo) doc.image(photo, margin + 4, photoY + 4, { fit: [photoWidth - 8, photoHeight - 8], align: "center", valign: "center" });
-      else {
-        doc.font("Regular").fontSize(9).text("Ảnh sản phẩm xem trong hồ sơ Gusa", margin + 8, photoY + 46, { width: photoWidth - 16, align: "center" });
-      }
-      doc.y = photoY + photoHeight + 8;
-
-      doc.font("Bold").fontSize(10).text("Thay đổi so với mẫu");
-      const changes = (proposal.changeNotes || [])
-        .map((item) => typeof item === "string" ? { content: "", detail: item } : item)
-        .filter((item) => item.content || item.detail);
-      for (const [index, item] of (changes.length ? changes : [{ content: "", detail: "Không có thay đổi bổ sung." }]).entries()) {
-        doc.font("Regular").fontSize(9).text(`${index + 1}. ${[item.content, item.detail].filter(Boolean).join(" — ")}`, {
-          width: contentWidth,
-          lineGap: 2,
-        });
-      }
-
-      doc.moveDown(0.6);
-      const signY = doc.y;
-      const signature = imageBuffer(proposal.signatureData, "png");
-      const signWidth = contentWidth / 3;
-      for (const [index, title] of ["TP. Kinh doanh", "Người đề xuất", "BP. Sản xuất"].entries()) {
-        const x = margin + index * signWidth;
-        doc.font("Bold").fontSize(9).text(title, x, signY, { width: signWidth, align: "center" });
-        if (index === 1 && signature) doc.image(signature, x + 22, signY + 16, { fit: [signWidth - 44, 44], align: "center", valign: "center" });
-        doc.font("Regular").fontSize(8).text(index === 1 ? `Họ tên: ${display(proposal.signatureName)}` : "Họ tên: __________________", x + 3, signY + 66, { width: signWidth - 6, align: "center" });
-      }
-
-      doc.addPage();
-      doc.font("Bold").fontSize(15).text("BẢNG SỐ LƯỢNG ĐỀ XUẤT THEO SIZE", { align: "center" });
-      doc.moveDown(0.5);
-      field("Mã phiếu", order.code);
-      field("Mã sản phẩm", proposal.productCode);
-
-      const columns = (Array.isArray(proposal.sizeColumns) ? proposal.sizeColumns : ["S"]).filter(Boolean).slice(0, 10);
-      const sizes = columns.length ? columns : ["S"];
-      const rows = (proposal.technicalRows || []).filter((row) => row.color || (row.sizes || []).some(Boolean));
-      const widthTotal = 44;
-      const colorWidth = 100;
-      const sizeWidth = (contentWidth - widthTotal - colorWidth) / sizes.length;
-      const widths = [colorWidth, ...sizes.map(() => sizeWidth), widthTotal];
-      let y = doc.y + 4;
-      y = drawTableRow(doc, ["Màu", ...sizes, "Tổng"], widths, y, true, margin, contentWidth);
-      for (const row of (rows.length ? rows : [{}])) {
-        const values = sizes.map((_, index) => display(row.sizes?.[index], "0"));
-        const total = values.reduce((sum, value) => sum + (Number(value) || 0), 0);
-        y = drawTableRow(doc, [display(row.color, ""), ...values, String(total)], widths, y, false, margin, contentWidth);
-      }
-      doc.y = y + 6;
-      doc.moveDown(0.5);
-      doc.font("Regular").fontSize(8).text("Phiếu được tạo từ hồ sơ quy trình sản xuất trên Gusa.", { align: "center" });
+      drawProposalFront(doc, order);
+      drawProposalBack(doc, order);
       doc.end();
     } catch (error) {
       doc.destroy();
