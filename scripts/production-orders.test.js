@@ -416,18 +416,19 @@ test("pre-wash fabric prep saves editable fields, ignores after-wash input, then
 
     const photo = { name: "proof.png", data: "data:image/png;base64,aGVsbG8=" };
     const reconciled = await postAction(fixture.api, "reconcile", {
-      fabrics: [{ fabricCode: "VAI-01", washedMeters: "9.5" }],
+      fabrics: [{ fabricCode: "VAI-01", washedMeters: "9.9" }],
       erpConfirmed: true,
       proposalPrinted: true,
       photos: { erp: [photo], proposalPrint: [photo] },
     });
     assert.equal(reconciled.status, 200);
     assert.equal(reconciled.body.order.status, "fabric-prep");
-    assert.equal(reconciled.body.order.proposal.technicalRows[0].actual, "9.5");
+    assert.equal(reconciled.body.order.proposal.technicalRows[0].actual, "9.9");
     assert.equal(reconciled.body.order.reconcile.photos.erp.length, 1);
     assert.equal(reconciled.body.order.reconcile.photos.proposalPrint.length, 1);
     assert.equal(groupNotifications[1].includeProposalImage, true);
     assert.match(groupNotifications[1].body, /Bước vừa hoàn thành: Bước 4 — Người tiếp nhận/);
+    assert.match(groupNotifications[1].body, /Hao hụt sau wash: VAI-01: hụt 0,1 m \(1,0%; 10 m → 9,9 m\)/);
   } finally {
     fixture.cleanup();
   }

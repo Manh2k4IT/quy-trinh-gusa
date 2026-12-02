@@ -589,9 +589,20 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     const completionLine = (advancedOneStep || completedFinalStep) && completedStep && previousHistory?.name
       ? `Bước vừa hoàn thành: ${completedStep} — ${previousHistory.name}${previousHistory.action ? ` (${previousHistory.action})` : ""}.`
       : "";
+    const washLosses = previousHistory?.stage === "reconcile" && order.reconcile?.at
+      ? (order.fabrics || []).filter((fabric) => washLoss(fabric) > 0).map((fabric) => {
+        const loss = Number((fabric.cutMeters - fabric.washedMeters).toFixed(2));
+        const formatMeters = (value) => Number(value).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+        const percent = (washLoss(fabric) * 100).toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        return `${fabric.fabricCode}: hụt ${formatMeters(loss)} m (${percent}%; ${formatMeters(fabric.cutMeters)} m → ${formatMeters(fabric.washedMeters)} m)`;
+      })
+      : [];
+    const washLossLine = washLosses.length
+      ? `Hao hụt sau wash: ${washLosses.join("; ")}.${order.reconcile.lossNote ? ` Lý do: ${order.reconcile.lossNote}` : ""}`
+      : "";
     notifyGroup({
           title: "Quy trình sản xuất",
-          body: [groupBody, completionLine].filter(Boolean).join("\n"),
+          body: [groupBody, completionLine, washLossLine].filter(Boolean).join("\n"),
           path: `/production.html?id=${order.id}`,
           order,
           includeProposalImage,
