@@ -267,12 +267,13 @@ test("completed-step corrections are limited to users assigned to that step", as
   }
 });
 
-test("fabric preparation corrections update the proposal image and preserve current progress", async () => {
+test("fabric preparation corrections preserve matching post-wash data and current progress", async () => {
   const groupNotifications = [];
   const initial = order("reconcile");
   initial.proposal.sizeColumns = ["S"];
-  initial.proposal.technicalRows = [{ item: "VAI-01", requirement: "10", actual: "", sizes: ["10"] }];
-  initial.fabrics = [{ fabricCode: "VAI-01", plannedMeters: 10, cutMeters: 10 }];
+  initial.proposal.technicalRows = [{ item: "VAI-01", requirement: "10", actual: "9.9", sizes: ["10"] }];
+  initial.fabrics = [{ fabricCode: "VAI-01", plannedMeters: 10, cutMeters: 10, washedMeters: 9.9 }];
+  initial.reconcile = { at: "2026-12-01T10:00:00.000Z", overLimit: [] };
   initial.history.push({
     at: "2026-12-01T10:00:00.000Z",
     stage: "fabric-prep-before-wash",
@@ -289,13 +290,30 @@ test("fabric preparation corrections update the proposal image and preserve curr
       step: "fabric-prep-before-wash",
       reason: "Số lượng theo size nhập thiếu",
       sizeColumns: ["S", "M"],
-      technicalRows: [{ item: "VAI-01", requirement: "11", sizes: ["8", "4"] }],
+      technicalRows: [{ item: "VAI-01", requirement: "10.2", sizes: ["8", "4"] }],
     });
     assert.equal(response.status, 200);
     assert.equal(response.body.order.status, "reconcile");
     assert.equal(response.body.order.proposal.quantity, 12);
     assert.deepEqual(response.body.order.proposal.sizeColumns, ["S", "M"]);
-    assert.equal(response.body.order.fabrics[0].cutMeters, 11);
+    assert.equal(response.body.order.fabrics[0].cutMeters, 10.2);
+    assert.equal(response.body.order.fabrics[0].washedMeters, 9.9);
+    assert.equal(response.body.order.proposal.technicalRows[0].actual, "9.9");
+    const reopened = {};
+    await fixture.api.handle({ method: "GET", url: "/api/production", user }, reopened);
+    assert.equal(reopened.body.orders[0].fabrics[0].washedMeters, 9.9);
+    assert.equal(reopened.body.orders[0].proposal.technicalRows[0].actual, "9.9");
+    const invalidCut = await postAction(fixture.api, "edit-step", {
+      step: "fabric-prep-before-wash",
+      reason: "Thử giảm số mét trước wash",
+      sizeColumns: ["S"],
+      technicalRows: [{ item: "VAI-01", requirement: "8", sizes: ["8"] }],
+    });
+    assert.equal(invalidCut.status, 400);
+    const afterRejectedEdit = {};
+    await fixture.api.handle({ method: "GET", url: "/api/production", user }, afterRejectedEdit);
+    assert.equal(afterRejectedEdit.body.orders[0].fabrics[0].cutMeters, 10.2);
+    assert.equal(afterRejectedEdit.body.orders[0].fabrics[0].washedMeters, 9.9);
     assert.equal(groupNotifications.length, 1);
     assert.equal(groupNotifications[0].includeProposalImage, true);
     assert.match(groupNotifications[0].body, /đã chỉnh sửa Bước 3/);

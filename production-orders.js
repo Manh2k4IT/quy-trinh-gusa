@@ -810,13 +810,34 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
           return value;
         });
         if (step === "fabric-prep-before-wash") {
+          const previousFabrics = order.fabrics || [];
+          const previousRows = order.proposal.technicalRows || [];
           order.proposal.sizeColumns = table.sizeColumns;
-          order.proposal.technicalRows = rows.map((row) => ({ ...row, actual: "" }));
-          order.fabrics = rows.map((row, index) => ({
-            fabricCode: row.item,
-            plannedMeters: meters[index],
-            cutMeters: meters[index],
-          }));
+          order.proposal.technicalRows = rows.map((row, index) => {
+            const key = text(row.item, 100).toLowerCase();
+            const fabric = previousFabrics.find((item) => text(item.fabricCode, 100).toLowerCase() === key);
+            const previousRow = previousRows.find((item) => text(item.item, 100).toLowerCase() === key);
+            const washedMeters = fabric?.washedMeters ?? amount(previousRow?.actual);
+            if (washedMeters != null && washedMeters > meters[index]) {
+              throw new Error(`Số m sau wash của mã ${row.item} lớn hơn số m trước wash mới. Vui lòng chỉnh Bước 4 trước.`);
+            }
+            return { ...row, actual: washedMeters == null ? "" : String(washedMeters) };
+          });
+          order.fabrics = rows.map((row, index) => {
+            const key = text(row.item, 100).toLowerCase();
+            const fabric = previousFabrics.find((item) => text(item.fabricCode, 100).toLowerCase() === key);
+            const previousRow = previousRows.find((item) => text(item.item, 100).toLowerCase() === key);
+            const washedMeters = fabric?.washedMeters ?? amount(previousRow?.actual);
+            return {
+              fabricCode: row.item,
+              plannedMeters: meters[index],
+              cutMeters: meters[index],
+              ...(washedMeters == null ? {} : { washedMeters }),
+            };
+          });
+          if (order.reconcile?.at) {
+            order.reconcile.overLimit = order.fabrics.filter((fabric) => washLoss(fabric) > maxWashLoss).map((fabric) => fabric.fabricCode);
+          }
         } else {
           const previousFabrics = order.fabrics || [];
           order.proposal.sizeColumns = table.sizeColumns;

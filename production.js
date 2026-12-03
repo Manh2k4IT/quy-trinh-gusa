@@ -212,6 +212,7 @@ function openStepEdit(order, stage) {
   if (root) {
     const rows = order.proposal.technicalRows?.length ? order.proposal.technicalRows : [{ item: '' }];
     mountSizeTable(root, { columns: sizeColumnsOf(order.proposal), rows }, {
+      lockActual: true,
       defaultItem: '',
       showFabricQuantity: true,
       fabricNorm: order.proposal.fabricNorm,
