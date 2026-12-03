@@ -225,7 +225,7 @@ test("completed steps can be corrected by their original assignee with a require
   }
 });
 
-test("completed-step corrections are limited to the person who performed the step", async () => {
+test("completed-step corrections are limited to users assigned to that step", async () => {
   const initial = order("approval-2");
   initial.proposal.suggestedSellingPrice = 180000;
   initial.history.push({
@@ -234,7 +234,7 @@ test("completed-step corrections are limited to the person who performed the ste
     action: "Đã duyệt cấp 1",
     id: "step-owner",
     name: "Người thực hiện",
-    assignedTo: ["step-owner", user.id],
+    assignedTo: [user.id],
   });
   const fixture = setup(initial, "approval-2");
   try {
@@ -244,7 +244,7 @@ test("completed-step corrections are limited to the person who performed the ste
       reason: "Chỉnh thông tin",
     };
     const assignedCoworker = await postAction(fixture.api, "edit-step", payload);
-    assert.equal(assignedCoworker.status, 403);
+    assert.equal(assignedCoworker.status, 200);
 
     const administrator = await postAction(fixture.api, "edit-step", payload, {
       id: "admin",
@@ -254,14 +254,14 @@ test("completed-step corrections are limited to the person who performed the ste
     });
     assert.equal(administrator.status, 403);
 
-    const stepOwner = await postAction(fixture.api, "edit-step", payload, {
+    const unassignedPerformer = await postAction(fixture.api, "edit-step", payload, {
       id: "step-owner",
       name: "Người thực hiện",
       role: "employee",
       status: "active",
     });
-    assert.equal(stepOwner.status, 200);
-    assert.ok(stepOwner.body.order.editableStages.includes("approval-1"));
+    assert.equal(unassignedPerformer.status, 403);
+    assert.ok(assignedCoworker.body.order.editableStages.includes("approval-1"));
   } finally {
     fixture.cleanup();
   }

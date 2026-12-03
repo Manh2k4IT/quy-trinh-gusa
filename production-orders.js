@@ -130,7 +130,9 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
 
   function canEditCompletedStep(user, order, step) {
     const entry = completedStepEntry(order, step);
-    return Boolean(entry?.id && entry.id === getUserKey(user));
+    if (!entry) return false;
+    const userId = getUserKey(user);
+    return (Array.isArray(entry.assignedTo) ? entry.assignedTo : [entry.id]).includes(userId);
   }
 
   function canView(user) {
@@ -774,7 +776,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     if (!order) return send(res, 404, "Không tìm thấy đề xuất sản xuất.");
     const step = text(payload.step, 40);
     if (!completedStepActions[step] || !canEditCompletedStep(user, order, step)) {
-      return send(res, 403, "Chỉ người đã thực hiện bước này mới được chỉnh sửa.");
+      return send(res, 403, "Bạn chưa được phân công chỉnh sửa bước đã hoàn tất này.");
     }
     const reason = text(payload.reason, 500);
     if (!reason) return send(res, 400, "Vui lòng nêu rõ lý do chỉnh sửa.");
