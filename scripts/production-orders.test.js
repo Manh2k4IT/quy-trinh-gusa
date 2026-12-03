@@ -36,11 +36,11 @@ function setup(initialOrder, role, { notifyGroup = async () => false, getLocalDa
   return { api, orderFile, cleanup: () => fs.rmSync(directory, { recursive: true, force: true }) };
 }
 
-async function postAction(api, action, payload = {}) {
+async function postAction(api, action, payload = {}, actingUser = user) {
   const req = {
     method: "POST",
     url: "/api/production/order-1/action",
-    user,
+    user: actingUser,
     async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ action, ...payload })); },
   };
   const res = {};
@@ -225,25 +225,43 @@ test("completed steps can be corrected by their original assignee with a require
   }
 });
 
-test("completed-step corrections are restricted to the saved assignees and management", async () => {
+test("completed-step corrections are limited to the person who performed the step", async () => {
   const initial = order("approval-2");
   initial.proposal.suggestedSellingPrice = 180000;
   initial.history.push({
     at: "2026-12-01T10:00:00.000Z",
     stage: "approval-1",
     action: "Đã duyệt cấp 1",
-    id: "another-user",
-    name: "Người khác",
-    assignedTo: ["another-user"],
+    id: "step-owner",
+    name: "Người thực hiện",
+    assignedTo: ["step-owner", user.id],
   });
   const fixture = setup(initial, "approval-2");
   try {
-    const response = await postAction(fixture.api, "edit-step", {
+    const payload = {
       step: "approval-1",
       suggestedSellingPrice: "190000",
       reason: "Chỉnh thông tin",
+    };
+    const assignedCoworker = await postAction(fixture.api, "edit-step", payload);
+    assert.equal(assignedCoworker.status, 403);
+
+    const administrator = await postAction(fixture.api, "edit-step", payload, {
+      id: "admin",
+      name: "Quản trị",
+      role: "admin",
+      status: "active",
     });
-    assert.equal(response.status, 403);
+    assert.equal(administrator.status, 403);
+
+    const stepOwner = await postAction(fixture.api, "edit-step", payload, {
+      id: "step-owner",
+      name: "Người thực hiện",
+      role: "employee",
+      status: "active",
+    });
+    assert.equal(stepOwner.status, 200);
+    assert.ok(stepOwner.body.order.editableStages.includes("approval-1"));
   } finally {
     fixture.cleanup();
   }
