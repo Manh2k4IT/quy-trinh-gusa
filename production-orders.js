@@ -8,7 +8,7 @@ const stages = {
   "approval-2": { label: "Chờ duyệt cấp 2", role: "approval-2", step: "Bước 2" },
   "fabric-prep-before-wash": { label: "Soạn vải", role: "fabric-prep", step: "Bước 3" },
   reconcile: { label: "Đối chiếu sau wash", role: "reconcile", step: "Bước 4" },
-  "fabric-prep": { label: "Xác nhận bảng sau wash", role: "fabric-prep", step: "Bước 5" },
+  "fabric-prep": { label: "Xác nhận bảng sau wash", role: "fabric-prep-after-wash", step: "Bước 5" },
   handover: { label: "BÀN GIAO ĐỀ XUẤT SẢN XUẤT", role: "handover", step: "Bước 6" },
   "workshop-receive": { label: "Xưởng nhận & báo giá", role: "workshop-receive", step: "Bước 7" },
   "selling-price": { label: "Tính giá bán", role: "selling-price", step: "Bước 8" },
@@ -25,7 +25,8 @@ const roles = {
   create: { label: "Lập & ký phiếu đề xuất sản xuất", hint: "Thống kê mã cần sản xuất, lập phiếu, ký tên; sửa & gửi lại khi bị từ chối." },
   "approval-1": { label: "Bước 1 · Duyệt cấp 1", hint: "Duyệt hoặc từ chối kế hoạch sản xuất." },
   "approval-2": { label: "Bước 2 · Duyệt cấp 2", hint: "Duyệt sau khi cấp 1 đã duyệt." },
-  "fabric-prep": { label: "Bước 3 · Soạn vải", hint: "Phụ trách soạn vải ở bước 3 và xác nhận bảng số lượng theo size ở bước 5, sau đối chiếu bước 4." },
+  "fabric-prep": { label: "Bước 3 · Soạn vải", hint: "Nhập mã vải, số m trước wash và số lượng theo size." },
+  "fabric-prep-after-wash": { label: "Bước 5 · Xác nhận bảng sau wash", hint: "Kiểm tra bảng số lượng theo size và số m sau wash đã đối chiếu ở bước 4." },
   reconcile: { label: "Bước 4 · Đối chiếu sau wash", hint: "Nhập số mét sau wash, kiểm hao hụt và xác nhận ERPNext." },
   handover: { label: "Bước 6 · Bàn giao đề xuất sản xuất", hint: "Ký phiếu, bàn giao bộ đề xuất và vải, chụp ảnh xác nhận." },
   "workshop-receive": { label: "Bước 7 · Xưởng nhận vải & báo giá", hint: "Xác nhận đã nhận, nhập đơn giá và ngày giao dự kiến." },
@@ -37,7 +38,7 @@ const roles = {
   "view-history": { label: "Quyền xem lại tiến độ quy trình", hint: "Xem hồ sơ, nhấn các bước 1, 2, 3… để xem người xử lý, thời gian, ghi chú và ảnh đã lưu." },
 };
 // Phân công cũ theo vai trò → bước tương ứng.
-const legacyRoles = { create: "planner", "approval-1": "approver1", "approval-2": "approver2", "fabric-prep": "planner", reconcile: "warehouse", handover: "planner", "workshop-receive": "workshop", "selling-price": "accountant", "print-label": "workshop", "production-complete": "workshop", "final-approval-2": "approver2", "product-receive": "accountant", "view-history": "accountant" };
+const legacyRoles = { create: "planner", "approval-1": "approver1", "approval-2": "approver2", "fabric-prep": "planner", "fabric-prep-after-wash": "fabric-prep", reconcile: "warehouse", handover: "planner", "workshop-receive": "workshop", "selling-price": "accountant", "print-label": "workshop", "production-complete": "workshop", "final-approval-2": "approver2", "product-receive": "accountant", "view-history": "accountant" };
 const maxWashLoss = 0.05;
 const maxFiles = 5;
 const maxFileBytes = 8 * 1024 * 1024;

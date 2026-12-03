@@ -515,6 +515,7 @@ test("fabric prep is the third workflow stage and precedes post-wash reconciliat
       "approval-1",
       "approval-2",
       "fabric-prep",
+      "fabric-prep-after-wash",
       "reconcile",
       "handover",
       "workshop-receive",
@@ -531,12 +532,25 @@ test("fabric prep is the third workflow stage and precedes post-wash reconciliat
       ["Bước 1", "Bước 2", "Bước 3", "Bước 4", "Bước 5", "Bước 6", "Bước 7", "Bước 8", "Bước 9", "Bước 10", "Bước 11", "Bước 12"],
     );
     assert.equal(response.body.roles["fabric-prep"].label, "Bước 3 · Soạn vải");
-    assert.match(response.body.roles["fabric-prep"].hint, /bước 5/);
+    assert.equal(response.body.roles["fabric-prep-after-wash"].label, "Bước 5 · Xác nhận bảng sau wash");
+    assert.equal(response.body.stages["fabric-prep"].role, "fabric-prep-after-wash");
     assert.equal(response.body.roles.reconcile.label, "Bước 4 · Đối chiếu sau wash");
     assert.equal(response.body.roles["final-approval-2"].label, "Bước 9 · Duyệt cấp 2");
     assert.equal(response.body.roles["product-receive"].label, "Bước 12 · Tiếp nhận sản phẩm");
     assert.deepEqual(response.body.stageOrder.slice(-3), ["print-label", "in-production", "product-receive"]);
     assert.equal(response.body.stages.handover.label, "BÀN GIAO ĐỀ XUẤT SẢN XUẤT");
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("legacy step 3 assignees are kept for step 5 until it is assigned separately", async () => {
+  const fixture = setup(order("fabric-prep"), "fabric-prep");
+  try {
+    const response = {};
+    await fixture.api.handle({ method: "GET", url: "/api/production", user }, response);
+    assert.equal(response.body.orders[0].canAct, true);
+    assert.deepEqual(response.body.assignees["fabric-prep-after-wash"].map((item) => item.id), [user.id]);
   } finally {
     fixture.cleanup();
   }
