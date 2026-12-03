@@ -245,6 +245,8 @@
 .production-history li { display: grid; padding-left: .9rem; border-left: 3px solid #d0d5dd; }
 .production-history span { color: var(--muted); font-size: .82rem; }
 .production-history p { margin: .2rem 0 0; font-size: .9rem; }
+.production-history li > .production-link-button { justify-self: start; margin-top: .25rem; }
+.production-step-edit { margin-top: 1rem; border-color: #fdb022; background: #fffcf5; }
 .production-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .4rem; }
 .production-person { display: flex !important; align-items: center; gap: .55rem !important; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 10px; font-weight: 500 !important; cursor: pointer; }
 .production-person input { width: 18px !important; min-height: 18px !important; }

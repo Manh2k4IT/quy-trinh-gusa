@@ -137,10 +137,87 @@ function renderStageProgress(order, stage) {
   host.dataset.stageProgress = '';
   host.innerHTML = `<div class="production-stage-progress-head"><div><span class="production-eyebrow">Tiến độ bước</span><h3>${escapeHtml(stageInfo.label || stage)}</h3></div><button type="button" class="production-row-remove" data-close-stage-progress aria-label="Đóng">×</button></div>
     ${details}
-    ${entries.length ? `<ol class="production-history">${entries.map((item) => `<li><strong>${escapeHtml(item.action)}</strong><span>${escapeHtml(item.name)} · ${formatDateTime(item.at)}</span>${item.note ? `<p>${escapeHtml(item.note)}</p>` : ''}</li>`).join('')}</ol>` : '<p class="production-muted">Bước này chưa được thực hiện.</p>'}
+    ${entries.length ? `<ol class="production-history">${entries.map((item) => historyEntryMarkup(order, item)).join('')}</ol>` : '<p class="production-muted">Bước này chưa được thực hiện.</p>'}
     ${files.length ? `<div class="production-stage-files">${files.map((file) => `<div><p class="production-hint">${escapeHtml(file.section)}</p>${fileList(order, [file])}</div>`).join('')}</div>` : ''}`;
   detail.querySelector('.production-stepper').insertAdjacentElement('afterend', host);
   host.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function isStepCompletionEntry(item) {
+  const action = String(item.action || '');
+  const completed = {
+    'approval-1': () => ['Đã duyệt cấp 1', 'Duyệt'].includes(action),
+    'approval-2': () => ['Đã duyệt cấp 2', 'Duyệt'].includes(action),
+    'fabric-prep-before-wash': () => action === 'Đã xác nhận soạn vải trước wash',
+    reconcile: () => action.startsWith('Đối chiếu khớp, xác nhận phiếu chuyển kho'),
+    'fabric-prep': () => action === 'Đã xác nhận bảng sau đối chiếu',
+    handover: () => action === 'Ký phiếu, bàn giao bộ đề xuất & vải cho xưởng',
+    'workshop-receive': () => action === 'Xưởng nhận đủ bộ đề xuất & vải; nhập đơn giá, ngày giao dự kiến',
+    'selling-price': () => action.startsWith('Đã tính giá bán '),
+    'final-approval-2': () => action.startsWith('Duyệt giá Bước 6') || action.startsWith('Từ chối giá Bước 6'),
+    'print-label': () => action === 'Đã in tem và lưu ảnh xác nhận',
+    'in-production': () => action === 'Xưởng báo hoàn tất sản xuất',
+    'product-receive': () => action.startsWith('Đã tiếp nhận '),
+  };
+  return Boolean(completed[item.stage]?.());
+}
+
+function historyEntryMarkup(order, item) {
+  const canEdit = !item.correction && isStepCompletionEntry(item) && order.editableStages?.includes(item.stage);
+  return `<li><strong>${escapeHtml(item.action)}</strong><span>${escapeHtml(item.name)} · ${formatDateTime(item.at)}</span>${item.note ? `<p>${escapeHtml(item.note)}</p>` : ''}${canEdit ? `<button type="button" class="production-link-button" data-edit-step="${escapeHtml(item.stage)}">Chỉnh sửa ${escapeHtml(state.stages[item.stage]?.step || '')}</button>` : ''}</li>`;
+}
+
+function editStepPanel(order, stage) {
+  const form = (title, fields, hint = '') => `<section class="production-section production-step-edit" data-step-edit-panel data-action-form><h3>Chỉnh sửa ${escapeHtml(state.stages[stage]?.step || '')} · ${escapeHtml(title)}</h3><p class="production-hint">Tiến độ quy trình hiện tại sẽ được giữ nguyên. Hãy nêu rõ lý do; nội dung điều chỉnh sẽ được ghi vào lịch sử và thông báo lên nhóm.</p>${hint}${fields}<label>Lý do chỉnh sửa<textarea name="reason" rows="3" maxlength="500" required></textarea></label><p class="production-error" data-action-error data-step-edit-error role="alert"></p><div class="production-form-actions"><button class="production-button is-ghost" type="button" data-cancel-step-edit>Hủy</button><button class="production-button" type="button" data-save-step-edit="${escapeHtml(stage)}">Lưu chỉnh sửa</button></div></section>`;
+  const note = (value) => `<label>Ghi chú bước<textarea name="stepNote" rows="2" maxlength="500">${escapeHtml(value || '')}</textarea></label>`;
+  if (stage === 'approval-1' || stage === 'approval-2') {
+    return form('giá đề xuất', `<label>Giá bán đề xuất (đ/sản phẩm)<input name="suggestedSellingPrice" type="number" min="1" step="1" value="${escapeHtml(approvalSuggestedPrice(order, stage === 'approval-1' ? 1 : 2) || '')}" required /></label>`);
+  }
+  if (stage === 'fabric-prep-before-wash' || stage === 'fabric-prep') {
+    return form('bảng vải và số lượng', `<section class="production-paper-back is-step-editor"><h3>BẢNG SỐ LƯỢNG ĐỀ XUẤT THEO SIZE</h3><div class="paper-back-product-code"><strong>MÃ SP:</strong><span>${escapeHtml(order.proposal.productCode)}</span></div>${sizeTableMarkup({ showFabricQuantity: true })}</section>`);
+  }
+  if (stage === 'reconcile') {
+    return form('đối chiếu sau wash', `${fabricInputs(order.fabrics || [], 'washedMeters', { editableCode: false, allowAdd: false })}<label>Lý do hao hụt<textarea name="lossNote" rows="2" maxlength="500">${escapeHtml(order.reconcile?.lossNote || '')}</textarea></label>${photoUploadField('photo-erp', 'Thay ảnh xác nhận ERPNext', { hint: 'Không chọn ảnh nếu chỉ cần sửa số liệu.' })}${photoUploadField('photo-proposalPrint', 'Thay ảnh phiếu đề xuất đã in', { hint: 'Không chọn ảnh nếu chỉ cần sửa số liệu.' })}`);
+  }
+  if (stage === 'handover') {
+    return form('bàn giao', `${note(order.handover?.note)}${photoUploadField('files', 'Thay ảnh xác nhận bàn giao', { multiple: true, hint: 'Không chọn ảnh nếu chỉ cần sửa ghi chú.' })}`);
+  }
+  if (stage === 'workshop-receive') {
+    return form('xưởng tiếp nhận', `<div class="production-grid"><label>Giá sản xuất (đ/sản phẩm)<input name="unitPrice" type="number" min="1" step="1" value="${escapeHtml(order.workshop?.unitPrice || '')}" required /></label><label>Ngày giao hàng dự kiến<input name="expectedDate" type="date" value="${escapeHtml(order.workshop?.expectedDate || '')}" required /></label></div>`);
+  }
+  if (stage === 'selling-price') {
+    return form('giá bán kế toán', `<label>Giá bán (đ/sản phẩm)<input name="sellingPrice" type="number" min="1" step="1" value="${escapeHtml(order.sellingPrice?.value || '')}" required /></label>`);
+  }
+  if (stage === 'final-approval-2') {
+    return form('giá bán áp dụng', `<label>Giá bán áp dụng (đ/sản phẩm)<input name="finalSellingPrice" type="number" min="1" step="1" value="${escapeHtml(order.finalSellingPrice?.value ?? order.sellingPrice?.value ?? '')}" required /></label>`);
+  }
+  if (stage === 'print-label') {
+    return form('in tem', photoUploadField('files', 'Thay ảnh tem đã in', { multiple: true, hint: 'Không chọn ảnh nếu chỉ cần ghi nhận lý do chỉnh sửa.' }));
+  }
+  if (stage === 'in-production') {
+    const completion = [...order.history].reverse().find((item) => item.stage === stage && item.action === 'Xưởng báo hoàn tất sản xuất');
+    return form('hoàn tất sản xuất', note(completion?.note));
+  }
+  if (stage === 'product-receive') {
+    return form('tiếp nhận sản phẩm', `<label>Số lượng sản phẩm đã nhận<input name="receivedQuantity" type="number" min="1" step="1" value="${escapeHtml(order.receipt?.receivedQuantity || '')}" required /></label>${photoUploadField('photo-documents', 'Thay ảnh chứng từ', { hint: 'Không chọn ảnh nếu chỉ cần sửa số lượng.' })}${photoUploadField('photo-products', 'Thay ảnh sản phẩm', { hint: 'Không chọn ảnh nếu chỉ cần sửa số lượng.' })}`);
+  }
+  return '';
+}
+
+function openStepEdit(order, stage) {
+  const host = detail.querySelector('[data-step-edit-host]');
+  if (!host || !order.editableStages?.includes(stage)) return;
+  host.innerHTML = editStepPanel(order, stage);
+  const root = host.querySelector('[data-size-table]');
+  if (root) {
+    const rows = order.proposal.technicalRows?.length ? order.proposal.technicalRows : [{ item: '' }];
+    mountSizeTable(root, { columns: sizeColumnsOf(order.proposal), rows }, {
+      defaultItem: '',
+      showFabricQuantity: true,
+      fabricNorm: order.proposal.fabricNorm,
+    });
+  }
+  host.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function stageProgressDetails(order, stage) {
@@ -698,7 +775,8 @@ function openDetail(orderId, options = {}) {
     ${order.workshop ? `<section class="production-section"><h3>Xưởng sản xuất</h3>${infoRows([['Người nhận', escapeHtml(order.workshop.name)], ['Ngày nhận', formatDateTime(order.workshop.receivedAt)], ['Giá sản xuất', `${formatNumber(order.workshop.unitPrice)} đ/sp`], ['Thành tiền dự kiến', `${formatNumber(order.workshop.unitPrice * proposal.quantity)} đ`], ['Giao dự kiến', formatDate(order.workshop.expectedDate)]])}</section>` : ''}
     ${(order.sellingPrice || approval1SellingPrice != null) ? `<section class="production-section"><h3>Giá bán</h3>${infoRows([['Giá bán (dự kiến)', approval1SellingPrice != null ? `${formatNumber(approval1SellingPrice)} đ/sp` : 'Chưa nhập'], ['Người tính', order.sellingPrice ? escapeHtml(order.sellingPrice.name) : ''], ['Thời gian', order.sellingPrice ? formatDateTime(order.sellingPrice.at) : ''], ['Giá bán (kế toán)', order.sellingPrice ? `${formatNumber(order.sellingPrice.value)} đ/sp` : ''], ['Giá bán (áp dụng)', order.sellingPrice ? (order.finalSellingPrice ? `${formatNumber(order.finalSellingPrice.value)} đ/sp` : order.status === 'final-approval-2' ? 'Chưa duyệt' : 'Chưa chốt') : ''], ...(order.finalSellingPrice ? [['Cách chốt giá', order.finalSellingPrice.source === 'step-6' ? 'Giá bán (kế toán) được cấp 2 duyệt' : 'Giá thay thế do cấp 2 duyệt']] : []), ['Doanh thu dự kiến', order.sellingPrice ? `${formatNumber(finalSellingPrice * proposal.quantity)} đ` : '']])}</section>` : ''}
     ${order.receipt ? `<section class="production-section"><h3>Tiếp nhận sản phẩm</h3>${infoRows([['Số lượng đã nhận', formatNumber(order.receipt.receivedQuantity)], ['Người tiếp nhận', escapeHtml(order.receipt.name)], ['Thời gian', formatDateTime(order.receipt.at)]])}<p class="production-hint">Chứng từ Vận hành &amp; Kế toán xác nhận</p>${fileList(order, order.receipt.documentFiles)}<p class="production-hint">Ảnh sản phẩm tiếp nhận</p>${fileList(order, order.receipt.productFiles)}</section>` : ''}
-    <section class="production-section"><h3>Lịch sử</h3><ol class="production-history">${[...order.history].reverse().map((item) => `<li><strong>${escapeHtml(item.action === 'Duyệt' && item.stage === 'approval-1' ? 'Đã duyệt cấp 1' : item.action === 'Duyệt' && item.stage === 'approval-2' ? 'Đã duyệt cấp 2' : item.action)}</strong><span>${escapeHtml(item.name)} · ${formatDateTime(item.at)}</span>${item.note ? `<p>${escapeHtml(item.note)}</p>` : ''}</li>`).join('')}</ol></section>`;
+    <section class="production-section"><h3>Lịch sử</h3><ol class="production-history">${[...order.history].reverse().map((item) => historyEntryMarkup(order, item)).join('')}</ol></section>
+    <div data-step-edit-host></div>`;
   detailModal.hidden = false;
   document.querySelector('.production-content').classList.add('is-detail-view');
   detailModal.scrollIntoView({ block: 'start' });
@@ -964,10 +1042,76 @@ async function runAction(button) {
   }
 }
 
+async function runStepEdit(button) {
+  const form = button.closest('[data-step-edit-panel]');
+  const error = form.querySelector('[data-step-edit-error]');
+  const step = button.dataset.saveStepEdit;
+  const value = (name) => form.querySelector(`[name="${name}"]`)?.value || '';
+  const payload = { action: 'edit-step', step, reason: value('reason').trim() };
+  if (!payload.reason) {
+    error.textContent = 'Vui lòng nêu rõ lý do chỉnh sửa.';
+    form.querySelector('[name="reason"]').focus();
+    return;
+  }
+  if (['fabric-prep-before-wash', 'fabric-prep'].includes(step)) {
+    Object.assign(payload, sizeTablePayload(form.querySelector('[data-size-table]')));
+  } else if (step === 'reconcile') {
+    Object.assign(payload, { fabrics: collectFabrics(form), lossNote: value('lossNote') });
+  } else if (step === 'approval-1' || step === 'approval-2') {
+    payload.suggestedSellingPrice = value('suggestedSellingPrice');
+  } else if (step === 'handover') {
+    payload.stepNote = value('stepNote');
+  } else if (step === 'workshop-receive') {
+    Object.assign(payload, { unitPrice: value('unitPrice'), expectedDate: value('expectedDate') });
+  } else if (step === 'selling-price') {
+    payload.sellingPrice = value('sellingPrice');
+  } else if (step === 'final-approval-2') {
+    payload.finalSellingPrice = value('finalSellingPrice');
+  } else if (step === 'in-production') {
+    payload.stepNote = value('stepNote');
+  } else if (step === 'product-receive') {
+    payload.receivedQuantity = value('receivedQuantity');
+  }
+
+  form.querySelectorAll('button').forEach((item) => { item.disabled = true; });
+  error.textContent = '';
+  try {
+    if (['handover', 'print-label'].includes(step)) {
+      payload.files = await readFiles(form.querySelector('[name="files"]'));
+    }
+    if (step === 'reconcile') {
+      payload.photos = {
+        erp: await readFiles(form.querySelector('[name="photo-erp"]')),
+        proposalPrint: await readFiles(form.querySelector('[name="photo-proposalPrint"]')),
+      };
+    }
+    if (step === 'product-receive') {
+      payload.photos = {
+        documents: await readFiles(form.querySelector('[name="photo-documents"]')),
+        products: await readFiles(form.querySelector('[name="photo-products"]')),
+      };
+    }
+    await request(`/api/production/${detailModal.dataset.orderId}/action`, { method: 'POST', body: JSON.stringify(payload) });
+    await load();
+    window.refreshProductionBadge?.();
+  } catch (requestError) {
+    error.textContent = requestError.message;
+    form.querySelectorAll('button').forEach((item) => { item.disabled = false; });
+  }
+}
+
 detail.addEventListener('click', (event) => {
   const stageButton = event.target.closest('[data-view-stage]');
   if (stageButton) return renderStageProgress(state.orders.find((item) => item.id === detailModal.dataset.orderId), stageButton.dataset.viewStage);
   if (event.target.closest('[data-close-stage-progress]')) return event.target.closest('[data-stage-progress]').remove();
+  const editStepButton = event.target.closest('[data-edit-step]');
+  if (editStepButton) return openStepEdit(state.orders.find((item) => item.id === detailModal.dataset.orderId), editStepButton.dataset.editStep);
+  if (event.target.closest('[data-cancel-step-edit]')) {
+    detail.querySelector('[data-step-edit-host]').innerHTML = '';
+    return;
+  }
+  const saveStepEditButton = event.target.closest('[data-save-step-edit]');
+  if (saveStepEditButton) return runStepEdit(saveStepEditButton);
   const actionButton = event.target.closest('[data-action]');
   if (actionButton) return runAction(actionButton);
   if (event.target.closest('[data-print-proposal]')) return printProposal(state.orders.find((order) => order.id === detailModal.dataset.orderId));

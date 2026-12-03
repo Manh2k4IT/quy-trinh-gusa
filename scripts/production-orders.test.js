@@ -180,6 +180,113 @@ test("delivery reminders retry failed sends and skip completed orders", async ()
   }
 });
 
+test("completed steps can be corrected by their original assignee with a required reason", async () => {
+  const groupNotifications = [];
+  const initial = order("approval-2");
+  initial.proposal.suggestedSellingPrice = 180000;
+  initial.proposal.approval1SuggestedSellingPrice = 180000;
+  initial.approvals = { "approval-1": { name: "Người tiếp nhận" } };
+  initial.history.push({
+    at: "2026-12-01T10:00:00.000Z",
+    stage: "approval-1",
+    action: "Đã duyệt cấp 1",
+    id: user.id,
+    name: user.name,
+    assignedTo: [user.id],
+  });
+  const fixture = setup(initial, "approval-2", {
+    notifyGroup: async (message) => { groupNotifications.push(message); return true; },
+  });
+  try {
+    const missingReason = await postAction(fixture.api, "edit-step", {
+      step: "approval-1",
+      suggestedSellingPrice: "190000",
+    });
+    assert.equal(missingReason.status, 400);
+    assert.match(missingReason.body, /nêu rõ lý do/);
+
+    const edited = await postAction(fixture.api, "edit-step", {
+      step: "approval-1",
+      suggestedSellingPrice: "190000",
+      reason: "Đã nhập nhầm giá",
+    });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.body.order.status, "approval-2");
+    assert.equal(edited.body.order.proposal.suggestedSellingPrice, 190000);
+    assert.ok(edited.body.order.editableStages.includes("approval-1"));
+    assert.equal(edited.body.order.history.at(-1).correction, true);
+    assert.equal(edited.body.order.history.at(-1).note, "Đã nhập nhầm giá");
+    assert.equal(groupNotifications.length, 1);
+    assert.match(groupNotifications[0].body, /đã chỉnh sửa Bước 1 \(Bước 1 · Duyệt cấp 1\)/);
+    assert.match(groupNotifications[0].body, /Lý do: Đã nhập nhầm giá/);
+    assert.equal(groupNotifications[0].includeProposalImage, false);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("completed-step corrections are restricted to the saved assignees and management", async () => {
+  const initial = order("approval-2");
+  initial.proposal.suggestedSellingPrice = 180000;
+  initial.history.push({
+    at: "2026-12-01T10:00:00.000Z",
+    stage: "approval-1",
+    action: "Đã duyệt cấp 1",
+    id: "another-user",
+    name: "Người khác",
+    assignedTo: ["another-user"],
+  });
+  const fixture = setup(initial, "approval-2");
+  try {
+    const response = await postAction(fixture.api, "edit-step", {
+      step: "approval-1",
+      suggestedSellingPrice: "190000",
+      reason: "Chỉnh thông tin",
+    });
+    assert.equal(response.status, 403);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("fabric preparation corrections update the proposal image and preserve current progress", async () => {
+  const groupNotifications = [];
+  const initial = order("reconcile");
+  initial.proposal.sizeColumns = ["S"];
+  initial.proposal.technicalRows = [{ item: "VAI-01", requirement: "10", actual: "", sizes: ["10"] }];
+  initial.fabrics = [{ fabricCode: "VAI-01", plannedMeters: 10, cutMeters: 10 }];
+  initial.history.push({
+    at: "2026-12-01T10:00:00.000Z",
+    stage: "fabric-prep-before-wash",
+    action: "Đã xác nhận soạn vải trước wash",
+    id: user.id,
+    name: user.name,
+    assignedTo: [user.id],
+  });
+  const fixture = setup(initial, "reconcile", {
+    notifyGroup: async (message) => { groupNotifications.push(message); return true; },
+  });
+  try {
+    const response = await postAction(fixture.api, "edit-step", {
+      step: "fabric-prep-before-wash",
+      reason: "Số lượng theo size nhập thiếu",
+      sizeColumns: ["S", "M"],
+      technicalRows: [{ item: "VAI-01", requirement: "11", sizes: ["8", "4"] }],
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.order.status, "reconcile");
+    assert.equal(response.body.order.proposal.quantity, 12);
+    assert.deepEqual(response.body.order.proposal.sizeColumns, ["S", "M"]);
+    assert.equal(response.body.order.fabrics[0].cutMeters, 11);
+    assert.equal(groupNotifications.length, 1);
+    assert.equal(groupNotifications[0].includeProposalImage, true);
+    assert.match(groupNotifications[0].body, /đã chỉnh sửa Bước 3/);
+    assert.match(groupNotifications[0].body, /Lý do: Số lượng theo size nhập thiếu/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("production completion moves the order to product receiving", async () => {
   const fixture = setup(order("in-production"), "production-complete");
   try {

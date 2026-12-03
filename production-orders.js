@@ -81,6 +81,20 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     mapped["view-history"] = [...new Set([...(mapped["view-history"] || []), ...(Array.isArray(saved.accountant) ? saved.accountant : [])])];
     return mapped;
   };
+  const completedStepActions = {
+    "approval-1": (action) => ["Đã duyệt cấp 1", "Duyệt"].includes(action),
+    "approval-2": (action) => ["Đã duyệt cấp 2", "Duyệt"].includes(action),
+    "fabric-prep-before-wash": (action) => action === "Đã xác nhận soạn vải trước wash",
+    reconcile: (action) => action.startsWith("Đối chiếu khớp, xác nhận phiếu chuyển kho"),
+    "fabric-prep": (action) => action === "Đã xác nhận bảng sau đối chiếu",
+    handover: (action) => action === "Ký phiếu, bàn giao bộ đề xuất & vải cho xưởng",
+    "workshop-receive": (action) => action === "Xưởng nhận đủ bộ đề xuất & vải; nhập đơn giá, ngày giao dự kiến",
+    "selling-price": (action) => action.startsWith("Đã tính giá bán "),
+    "final-approval-2": (action) => action.startsWith("Duyệt giá Bước 6") || action.startsWith("Từ chối giá Bước 6"),
+    "print-label": (action) => action === "Đã in tem và lưu ảnh xác nhận",
+    "in-production": (action) => action === "Xưởng báo hoàn tất sản xuất",
+    "product-receive": (action) => action.startsWith("Đã tiếp nhận "),
+  };
 
   function stageRole(order) {
     return stages[order.status]?.role || null;
@@ -97,17 +111,39 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     return getUserRoles(user).includes(role);
   }
 
-  function canView(user) {
-    return isManagementUser(user) || user.role === "accountant" || getUserRoles(user).length > 0;
-  }
-
   function actor(user) {
     return { id: getUserKey(user), name: user.name || user.email };
   }
 
   function addHistory(order, user, action, note = "") {
-    order.history.push({ at: new Date().toISOString(), stage: order.status, action, ...actor(user), ...(note ? { note } : {}) });
+    const role = stageRole(order);
+    const assignedTo = role ? getAssignees()[role] || [] : [];
+    order.history.push({ at: new Date().toISOString(), stage: order.status, action, ...actor(user), ...(assignedTo.length ? { assignedTo } : {}), ...(note ? { note } : {}) });
     order.updatedAt = new Date().toISOString();
+  }
+
+  function completedStepEntry(order, step) {
+    const matchesAction = completedStepActions[step];
+    if (!matchesAction) return null;
+    return [...(order.history || [])].reverse().find((entry) => entry.stage === step && matchesAction(String(entry.action || ""))) || null;
+  }
+
+  function canEditCompletedStep(user, order, step) {
+    const entry = completedStepEntry(order, step);
+    if (!entry) return false;
+    if (isManagementUser(user)) return true;
+    const userId = getUserKey(user);
+    return (Array.isArray(entry.assignedTo) ? entry.assignedTo : [entry.id]).includes(userId);
+  }
+
+  function canView(user) {
+    if (isManagementUser(user) || user.role === "accountant" || getUserRoles(user).length > 0) return true;
+    const userId = getUserKey(user);
+    return getOrders().some((order) => Object.keys(completedStepActions).some((step) => canEditCompletedStep(user, order, step)));
+  }
+
+  function editableStagesFor(user, order) {
+    return Object.keys(completedStepActions).filter((step) => canEditCompletedStep(user, order, step));
   }
 
   function nextCode(orders) {
@@ -675,7 +711,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
       items: overLimitItems,
       lossNote: order.reconcile?.lossNote || "",
     };
-    return { ...order, finalSellingPrice, stageLabel: stages[order.status]?.label, stageStep: stages[order.status]?.step, stageRole: role, canAct: canAct(user, order), washLossAlert };
+    return { ...order, finalSellingPrice, stageLabel: stages[order.status]?.label, stageStep: stages[order.status]?.step, stageRole: role, canAct: canAct(user, order), editableStages: editableStagesFor(user, order), washLossAlert };
   }
 
   async function readBody(req) {
@@ -718,6 +754,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
 
   async function act(req, res, user, orderId) {
     const payload = await readBody(req);
+    if (payload.action === "edit-step") return editCompletedStep(req, res, user, orderId, payload);
     const handler = Object.hasOwn(actions, payload.action) ? actions[payload.action] : null;
     if (!handler) return send(res, 400, "Thao tác không hợp lệ.");
     const orders = getOrders();
@@ -732,6 +769,163 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     if (stageRole(order) !== previous || order.status === "in-production") notifyStage(order, { includeProposalImage });
     publish();
     sendJson(res, 200, { order: publicOrder(order, user) });
+  }
+
+  async function editCompletedStep(req, res, user, orderId, payload) {
+    const orders = getOrders();
+    const order = orders.find((item) => item.id === orderId);
+    if (!order) return send(res, 404, "Không tìm thấy đề xuất sản xuất.");
+    const step = text(payload.step, 40);
+    if (!completedStepActions[step] || !canEditCompletedStep(user, order, step)) {
+      return send(res, 403, "Bạn không được phân công chỉnh sửa bước đã hoàn tất này.");
+    }
+    const reason = text(payload.reason, 500);
+    if (!reason) return send(res, 400, "Vui lòng nêu rõ lý do chỉnh sửa.");
+
+    const replacedFiles = [];
+    const replaceFiles = (previousFiles, incomingFiles) => {
+      if (!Array.isArray(incomingFiles) || !incomingFiles.length) return previousFiles || [];
+      const saved = saveFiles(incomingFiles, { imagesOnly: true });
+      replacedFiles.push(...(previousFiles || []));
+      return saved;
+    };
+    const unitPrice = (value, label) => {
+      const parsed = amount(value, { integer: true });
+      if (!parsed) throw new Error(`${label} phải là số nguyên lớn hơn 0.`);
+      return parsed;
+    };
+
+    try {
+      let proposalImageChanged = false;
+      if (step === "approval-1" || step === "approval-2") {
+        const price = unitPrice(payload.suggestedSellingPrice, "Giá bán đề xuất");
+        order.proposal.suggestedSellingPrice = price;
+        order.proposal[step === "approval-1" ? "approval1SuggestedSellingPrice" : "approval2SuggestedSellingPrice"] = price;
+      } else if (step === "fabric-prep-before-wash" || step === "fabric-prep") {
+        const table = cleanSizeTable(payload);
+        const rows = table.rows.filter((row) => row.item);
+        if (!rows.length) throw new Error("Vui lòng nhập ít nhất một mã vải.");
+        const meters = rows.map((row) => {
+          const value = amount(row.requirement);
+          if (!value) throw new Error(`Vui lòng nhập số m trước wash cho mã ${row.item}.`);
+          return value;
+        });
+        if (step === "fabric-prep-before-wash") {
+          order.proposal.sizeColumns = table.sizeColumns;
+          order.proposal.technicalRows = rows.map((row) => ({ ...row, actual: "" }));
+          order.fabrics = rows.map((row, index) => ({
+            fabricCode: row.item,
+            plannedMeters: meters[index],
+            cutMeters: meters[index],
+          }));
+        } else {
+          const previousFabrics = order.fabrics || [];
+          order.proposal.sizeColumns = table.sizeColumns;
+          order.proposal.technicalRows = rows.map((row) => {
+            const previousRow = (order.proposal.technicalRows || []).find((item) => text(item.item, 100).toLowerCase() === row.item.toLowerCase());
+            const fabric = previousFabrics.find((item) => text(item.fabricCode, 100).toLowerCase() === row.item.toLowerCase());
+            return { ...row, actual: String(fabric?.washedMeters ?? previousRow?.actual ?? "") };
+          });
+          order.fabrics = rows.map((row, index) => {
+            const existing = previousFabrics.find((item) => text(item.fabricCode, 100).toLowerCase() === row.item.toLowerCase());
+            return { fabricCode: row.item, plannedMeters: meters[index], cutMeters: meters[index], washedMeters: existing?.washedMeters };
+          });
+        }
+        const productTotal = rows.reduce((sum, row) => sum + Number(row.note || 0), 0);
+        if (productTotal > 0) order.proposal.quantity = productTotal;
+        proposalImageChanged = true;
+      } else if (step === "reconcile") {
+        const submitted = Array.isArray(payload.fabrics) ? payload.fabrics : [];
+        if (!submitted.length) throw new Error("Vui lòng nhập số mét sau wash.");
+        const fabrics = order.fabrics.map((fabric) => {
+          const row = submitted.find((item) => text(item.fabricCode, 100).toLowerCase() === text(fabric.fabricCode, 100).toLowerCase());
+          const washedMeters = amount(row?.washedMeters);
+          if (!washedMeters) throw new Error(`Vui lòng nhập số m sau wash của mã ${fabric.fabricCode}.`);
+          if (washedMeters > fabric.cutMeters) throw new Error(`Số m sau wash của mã ${fabric.fabricCode} không được lớn hơn số m trước wash (${fabric.cutMeters}).`);
+          return { ...fabric, washedMeters };
+        });
+        const overLimit = fabrics.filter((fabric) => washLoss(fabric) > maxWashLoss);
+        const lossNote = text(payload.lossNote, 500);
+        if (overLimit.length && !lossNote) throw new Error(`Hao hụt vượt 5% (${overLimit.map((fabric) => fabric.fabricCode).join(", ")}). Vui lòng ghi lý do.`);
+        order.fabrics = fabrics;
+        order.reconcile = { ...order.reconcile, lossNote, overLimit: overLimit.map((fabric) => fabric.fabricCode) };
+        order.proposal.technicalRows = (order.proposal.technicalRows || []).map((row) => {
+          const fabric = fabrics.find((item) => text(item.fabricCode, 100).toLowerCase() === text(row.item, 100).toLowerCase());
+          return fabric ? { ...row, actual: String(fabric.washedMeters) } : row;
+        });
+        for (const key of ["erp", "proposalPrint"]) {
+          if (Array.isArray(payload.photos?.[key]) && payload.photos[key].length) {
+            order.reconcile.photos[key] = replaceFiles(order.reconcile.photos[key], payload.photos[key]);
+          }
+        }
+        proposalImageChanged = true;
+      } else if (step === "handover") {
+        if (Array.isArray(payload.files) && payload.files.length) {
+          order.handover.files = replaceFiles(order.handover.files, payload.files);
+        }
+        order.handover.note = text(payload.stepNote, 500);
+      } else if (step === "workshop-receive") {
+        const expectedDate = text(payload.expectedDate, 10);
+        if (!isDate(expectedDate) || daysUntilDate(expectedDate, expectedDate) !== 0) throw new Error("Ngày giao dự kiến không hợp lệ.");
+        order.workshop.unitPrice = unitPrice(payload.unitPrice, "Giá sản xuất");
+        order.workshop.expectedDate = expectedDate;
+        order.proposal.deliveryDate = expectedDate;
+        proposalImageChanged = true;
+      } else if (step === "selling-price") {
+        order.sellingPrice.value = unitPrice(payload.sellingPrice, "Giá bán kế toán");
+      } else if (step === "final-approval-2") {
+        const value = unitPrice(payload.finalSellingPrice, "Giá bán áp dụng");
+        order.finalSellingPrice = { ...order.finalSellingPrice, value, source: "adjusted-at-final-approval", at: new Date().toISOString(), ...actor(user) };
+      } else if (step === "print-label") {
+        if (Array.isArray(payload.files) && payload.files.length) {
+          order.labelPrint.files = replaceFiles(order.labelPrint.files, payload.files);
+        }
+      } else if (step === "in-production") {
+        const completion = [...order.history].reverse().find((entry) => entry.stage === step && completedStepActions[step](entry.action));
+        if (completion) completion.note = text(payload.stepNote, 500);
+      } else if (step === "product-receive") {
+        order.receipt.receivedQuantity = unitPrice(payload.receivedQuantity, "Số lượng tiếp nhận");
+        for (const key of ["documents", "products"]) {
+          if (Array.isArray(payload.photos?.[key]) && payload.photos[key].length) {
+            const currentFiles = key === "documents" ? order.receipt.documentFiles : order.receipt.productFiles;
+            const updatedFiles = replaceFiles(currentFiles, payload.photos[key]);
+            if (key === "documents") order.receipt.documentFiles = updatedFiles;
+            else order.receipt.productFiles = updatedFiles;
+          }
+        }
+      }
+
+      const completedEntry = completedStepEntry(order, step);
+      order.history.push({
+        at: new Date().toISOString(),
+        stage: step,
+        action: `Đã chỉnh sửa dữ liệu ${stages[step].step}`,
+        ...actor(user),
+        correction: true,
+        note: reason,
+      });
+      order.updatedAt = new Date().toISOString();
+      saveOrders(orders);
+      for (const file of replacedFiles) {
+        try {
+          fs.rmSync(path.join(filesDirectory, file.id), { force: true });
+        } catch (error) {
+          console.error(`Production replaced file cleanup failed ${file.id}:`, error);
+        }
+      }
+      const stepLabel = roles[stages[step].role]?.label || stages[step].label;
+      notifyGroup({
+        title: "Điều chỉnh bước quy trình sản xuất",
+        body: `${order.code} · ${order.proposal.productCode}: ${actor(user).name} đã chỉnh sửa ${stages[step].step} (${stepLabel}). Lý do: ${reason}. Tiến độ hiện tại vẫn giữ ở "${stages[order.status]?.label || order.status}".`,
+        path: `/production.html?id=${order.id}`,
+        order,
+        includeProposalImage: proposalImageChanged,
+      }).catch((error) => console.error("Production correction group notification failed:", error.message));
+      publish();
+      sendJson(res, 200, { order: publicOrder(order, user), correctedBy: completedEntry?.name });
+    } catch (error) {
+      send(res, 400, error.message);
+    }
   }
 
   function remove(req, res, user, orderId) {
