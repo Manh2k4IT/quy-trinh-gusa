@@ -245,8 +245,24 @@
 .production-history li { display: grid; padding-left: .9rem; border-left: 3px solid #d0d5dd; }
 .production-history span { color: var(--muted); font-size: .82rem; }
 .production-history p { margin: .2rem 0 0; font-size: .9rem; }
-.production-history li > .production-link-button { justify-self: start; margin-top: .25rem; }
-.production-step-edit { margin-top: 1rem; border-color: #fdb022; background: #fffcf5; }
+.production-history li > .production-link-button { justify-self: start; margin-top: .25rem; padding: .35rem .65rem; border: 1px solid #27856c; border-radius: 9px; background: transparent; }
+.production-history li > .production-link-button:hover { background: #eaf5f1; }
+.production-history li > .production-link-button:focus-visible { outline: 3px solid #27856c33; outline-offset: 2px; }
+.production-step-edit { display: grid; gap: .9rem; margin: 1rem 0; padding: 1.1rem; border: 1px solid #f3c76b; border-radius: 16px; background: linear-gradient(145deg, #fffdf8, #fff8e9); box-shadow: 0 8px 24px rgba(152, 103, 13, .08); }
+.production-step-edit > h3 { color: #694b0b; font-size: 1.05rem; }
+.production-step-edit > .production-hint { margin: 0; padding: .7rem .8rem; border-radius: 10px; color: #765a1b; background: rgba(255, 255, 255, .75); font-size: .88rem; }
+.production-step-edit label:not(.production-photo-picker) { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; width: 100%; color: #344054; font-size: .9rem; font-weight: 650; }
+.production-step-edit label:not(.production-photo-picker) input,
+.production-step-edit label:not(.production-photo-picker) textarea,
+.production-step-edit label:not(.production-photo-picker) select { display: block; width: 100%; min-width: 0; min-height: 44px; padding: .65rem .8rem; border: 1px solid #d0d5dd; border-radius: 10px; color: #101828; background: #fff; font: inherit; font-weight: 400; }
+.production-step-edit label:not(.production-photo-picker) textarea { min-height: 96px; resize: vertical; }
+.production-step-edit > .production-form-actions { padding-top: .75rem; border-top: 1px solid #f2dfb6; }
+.production-step-edit .production-photo-picker { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-areas: "icon copy action" ". files files"; align-items: center; gap: .45rem .85rem; min-height: 92px; padding: .85rem 1rem; border: 1.5px dashed #84adff; border-radius: 16px; background: linear-gradient(135deg, #f8fbff, #eff6ff); cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+.production-step-edit .production-photo-picker:hover { border-color: #175cd3; background: linear-gradient(135deg, #f2f8ff, #eaf3ff); }
+.production-step-edit .production-photo-picker:focus-within { outline: 3px solid #175cd333; }
+.production-step-edit .production-photo-picker input[type="file"] { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; padding: 0 !important; border: 0 !important; opacity: 0; background: transparent !important; cursor: pointer; }
+.production-step-edit .production-error { min-height: 0; }
+.production-step-edit .production-error:empty { display: none; }
 .production-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .4rem; }
 .production-person { display: flex !important; align-items: center; gap: .55rem !important; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 10px; font-weight: 500 !important; cursor: pointer; }
 .production-person input { width: 18px !important; min-height: 18px !important; }
@@ -261,6 +277,15 @@ body[data-theme="dark"] .production-tabs button[aria-selected="true"] { color: #
 body[data-theme="dark"] .production-form input, body[data-theme="dark"] .production-form textarea, body[data-theme="dark"] .production-form select, body[data-theme="dark"] .production-action input, body[data-theme="dark"] .production-action textarea { color: #e2e8f0; background: #101c2d; border-color: #334155; }
 body[data-theme="dark"] .production-form label, body[data-theme="dark"] .production-action label { color: #cbd5e1; }
 body[data-theme="dark"] .production-action { background: #14263d; border-color: #2e5584; }
+body[data-theme="dark"] .production-step-edit { border-color: #735c2b; background: linear-gradient(145deg, #262315, #211d12); }
+body[data-theme="dark"] .production-step-edit > h3,
+body[data-theme="dark"] .production-step-edit label:not(.production-photo-picker) { color: #f4dfaa; }
+body[data-theme="dark"] .production-step-edit > .production-hint { color: #ead9aa; background: rgba(0, 0, 0, .18); }
+body[data-theme="dark"] .production-step-edit label:not(.production-photo-picker) input,
+body[data-theme="dark"] .production-step-edit label:not(.production-photo-picker) textarea,
+body[data-theme="dark"] .production-step-edit label:not(.production-photo-picker) select { color: #e2e8f0; background: #101c2d; border-color: #475569; }
+body[data-theme="dark"] .production-step-edit > .production-form-actions { border-color: #534522; }
+body[data-theme="dark"] .production-step-edit .production-photo-picker { border-color: #475569; background: linear-gradient(135deg, #172033, #101c2d); }
 body[data-theme="dark"] .production-detail-page [data-detail] { background: transparent; }
 body[data-theme="dark"] .production-table th { color: #cbd5e1; background: #1e2d42; }
 body[data-theme="dark"] .production-signature { background: #f8fafc; }
@@ -328,7 +353,7 @@ body[data-theme="dark"] .production-files a { background: #101c2d; border-color:
   .production-row.is-wash input { padding-left: .6rem; padding-right: .6rem; }
   .production-row.is-wash .production-loss { grid-column: 1 / -1; grid-row: 2; }
   .production-row.is-wash .production-loss:empty { display: none; }
-  .production-action .production-photo-picker { grid-template-columns: 42px minmax(0, 1fr); grid-template-areas: "icon copy" ". action" ". files"; gap: .5rem .7rem; padding: .75rem; }
+  .production-action .production-photo-picker, .production-step-edit .production-photo-picker { grid-template-columns: 42px minmax(0, 1fr); grid-template-areas: "icon copy" ". action" ". files"; gap: .5rem .7rem; padding: .75rem; }
   .production-photo-picker-icon { width: 40px; height: 40px; }
   .production-photo-picker-action { justify-self: start; }
 }
