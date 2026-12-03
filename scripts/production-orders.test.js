@@ -36,6 +36,13 @@ function setup(initialOrder, role, { notifyGroup = async () => false, getLocalDa
   return { api, orderFile, cleanup: () => fs.rmSync(directory, { recursive: true, force: true }) };
 }
 
+function setAssignments(fixture, assignments) {
+  const settingsPath = path.join(path.dirname(fixture.orderFile), "production-settings.json");
+  const settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+  settings.assignees = { ...settings.assignees, ...assignments };
+  fs.writeFileSync(settingsPath, JSON.stringify(settings));
+}
+
 async function postAction(api, action, payload = {}, actingUser = user) {
   const req = {
     method: "POST",
@@ -180,7 +187,7 @@ test("delivery reminders retry failed sends and skip completed orders", async ()
   }
 });
 
-test("completed steps can be corrected by their original assignee with a required reason", async () => {
+test("completed steps can be corrected by a currently assigned user with a required reason", async () => {
   const groupNotifications = [];
   const initial = order("approval-2");
   initial.proposal.suggestedSellingPrice = 180000;
@@ -197,6 +204,7 @@ test("completed steps can be corrected by their original assignee with a require
   const fixture = setup(initial, "approval-2", {
     notifyGroup: async (message) => { groupNotifications.push(message); return true; },
   });
+  setAssignments(fixture, { "approval-1": [user.id] });
   try {
     const missingReason = await postAction(fixture.api, "edit-step", {
       step: "approval-1",
@@ -234,9 +242,10 @@ test("completed-step corrections are limited to users assigned to that step", as
     action: "Đã duyệt cấp 1",
     id: "step-owner",
     name: "Người thực hiện",
-    assignedTo: [user.id],
+    assignedTo: ["previous-assignee"],
   });
   const fixture = setup(initial, "approval-2");
+  setAssignments(fixture, { "approval-1": [user.id] });
   try {
     const payload = {
       step: "approval-1",
@@ -285,6 +294,7 @@ test("fabric preparation corrections preserve matching post-wash data and curren
   const fixture = setup(initial, "reconcile", {
     notifyGroup: async (message) => { groupNotifications.push(message); return true; },
   });
+  setAssignments(fixture, { "fabric-prep": [user.id] });
   try {
     const response = await postAction(fixture.api, "edit-step", {
       step: "fabric-prep-before-wash",

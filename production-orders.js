@@ -130,9 +130,9 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
 
   function canEditCompletedStep(user, order, step) {
     const entry = completedStepEntry(order, step);
-    if (!entry) return false;
-    const userId = getUserKey(user);
-    return (Array.isArray(entry.assignedTo) ? entry.assignedTo : [entry.id]).includes(userId);
+    const role = stages[step]?.role;
+    if (!entry || !role) return false;
+    return (getAssignees()[role] || []).includes(getUserKey(user));
   }
 
   function canView(user) {
