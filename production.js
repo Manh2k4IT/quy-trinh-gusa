@@ -154,6 +154,7 @@ function isStepCompletionEntry(item) {
     handover: () => action === 'Ký phiếu, bàn giao bộ đề xuất & vải cho xưởng',
     'workshop-receive': () => action === 'Xưởng nhận đủ bộ đề xuất & vải; nhập đơn giá, ngày giao dự kiến',
     'selling-price': () => action.startsWith('Đã tính giá bán '),
+    'price-approval-1': () => action.startsWith('Duyệt cấp 1 giá bán ') || action.startsWith('Từ chối giá Bước 8'),
     'final-approval-2': () => action.startsWith('Duyệt giá Bước 6') || action.startsWith('Từ chối giá Bước 6'),
     'print-label': () => action === 'Đã in tem và lưu ảnh xác nhận',
     'in-production': () => action === 'Xưởng báo hoàn tất sản xuất',
@@ -271,6 +272,13 @@ function stageProgressDetails(order, stage) {
     ['Trạng thái', 'Đang sản xuất'], ['Ngày giao dự kiến', formatDate(order.workshop?.expectedDate)],
     ['Người xưởng nhận', escapeHtml(order.workshop?.name)],
   ]);
+  if (stage === 'price-approval-1') return rows([
+    ['Trạng thái', order.approvals?.['price-approval-1'] ? 'Đã duyệt cấp 1' : 'Chờ duyệt cấp 1'],
+    ['Người duyệt', escapeHtml(order.approvals?.['price-approval-1']?.name)],
+    ['Thời gian duyệt', formatDateTime(order.approvals?.['price-approval-1']?.at)],
+    ['Giá bán cấp 1 chốt', order.level1SellingPrice?.value ? `${formatNumber(order.level1SellingPrice.value)} đ/sp` : ''],
+    ...(order.level1SellingPrice ? [['Cách chốt giá', order.level1SellingPrice.source === 'adjusted-at-level-1' ? 'Giá thay thế sau khi từ chối giá bán (kế toán)' : 'Giá bán (kế toán) được cấp 1 duyệt']] : []),
+  ]);
   if (stage === 'final-approval-2') return rows([
     ['Trạng thái', order.approvals?.['final-approval-2'] ? 'Đã duyệt cấp 2' : 'Chờ duyệt cấp 2'],
     ['Người duyệt', escapeHtml(order.approvals?.['final-approval-2']?.name)],
@@ -324,6 +332,7 @@ function approvalPriceAndLossSummary(order) {
         <div><dt>Giá đề xuất cấp 2</dt><dd>${approval2Price != null ? `${formatNumber(approval2Price)} đ/sản phẩm` : 'Chưa nhập'}</dd></div>
         <div><dt>Giá xưởng đã nhập</dt><dd>${order.workshop?.unitPrice ? `${formatNumber(order.workshop.unitPrice)} đ/sản phẩm` : 'Chưa nhập'}</dd></div>
         <div><dt>Giá bán (kế toán)</dt><dd>${order.sellingPrice?.value ? `${formatNumber(order.sellingPrice.value)} đ/sản phẩm` : 'Chưa nhập'}</dd></div>
+        ${order.level1SellingPrice?.value ? `<div><dt>Giá cấp 1 chốt</dt><dd>${formatNumber(order.level1SellingPrice.value)} đ/sản phẩm${order.level1SellingPrice.source === 'adjusted-at-level-1' ? ' (giá thay thế)' : ''}</dd></div>` : ''}
       </div>
       ${rows ? `<div class="production-table-wrap"><table class="production-table">
         <thead><tr><th>Mã vải</th><th>Trước wash</th><th>Sau wash</th><th>Hao hụt</th></tr></thead>
@@ -473,6 +482,22 @@ function actionPanel(order) {
       </div>
       <div class="production-rejection-box" data-rejection-box hidden><label>Lý do từ chối<textarea name="note" rows="3" maxlength="500" placeholder="Nhập rõ lý do từ chối..."></textarea></label><div class="production-form-actions"><button class="production-button is-ghost" type="button" data-cancel-reject>Quay lại</button><button class="production-button is-danger" type="button" data-action="reject">Xác nhận từ chối</button></div></div>
       <div class="production-form-actions" data-approval-actions><button class="production-button is-danger" type="button" data-show-reject>Từ chối</button><button class="production-button" type="button" data-action="approve" disabled data-approve-button>Duyệt</button></div>`,
+    'price-approval-1': () => `${approvalPriceAndLossSummary(order)}<p class="production-hint">Kiểm tra giá bán đã tính ở Bước 8: <strong>${order.sellingPrice?.value ? `${formatNumber(order.sellingPrice.value)} đ/sản phẩm` : 'Chưa nhập'}</strong>. Duyệt bằng chữ ký, hoặc ghi lý do rồi trả lại Bước 8 để tính lại.</p>
+    <div class="production-approval-signature-box">
+      <h4>Chữ ký duyệt cấp 1</h4>
+      <canvas class="production-signature" width="600" height="200" aria-label="Bảng ký duyệt" data-approval-signature></canvas>
+      <div class="production-signature-actions"><span data-approval-signature-status>Chưa có chữ ký</span><button class="production-link-button" type="button" data-clear-approval-signature>Xóa / Ký lại</button></div>
+      <label>Họ và tên người duyệt<input name="approvalName" maxlength="150" value="${escapeHtml(state.me.name || '')}" required /></label>
+    </div>
+    <div class="production-rejection-box" data-final-price-box hidden>
+      <h4>Điền giá bán khác</h4>
+      <p class="production-hint">Giá bán (kế toán): <strong>${order.sellingPrice?.value ? `${formatNumber(order.sellingPrice.value)} đ/sản phẩm` : 'Chưa nhập'}</strong></p>
+      <p class="production-hint">Giá nhập bên dưới sẽ thay giá Bước 8 và được chuyển cho cấp 2 duyệt.</p>
+      <label>Giá bán thay thế (đ/sản phẩm)<input name="finalSellingPrice" type="number" min="1" step="1" inputmode="numeric" required /></label>
+      <div class="production-form-actions"><button class="production-button is-ghost" type="button" data-cancel-reject>Quay lại</button><button class="production-button" type="button" data-action="approve-final-price" disabled data-approve-button>Chốt giá thay thế &amp; duyệt</button></div>
+    </div>
+    ${note('Ghi chú (bắt buộc khi trả lại Bước 8)')}
+    <div class="production-form-actions" data-approval-actions>${sendBack}<button class="production-button is-danger" type="button" data-show-reject>Từ chối giá Bước 8</button><button class="production-button" type="button" data-action="approve" disabled data-approve-button>Duyệt giá bán</button></div>`,
     'final-approval-2': () => `${approvalPriceAndLossSummary(order)}<div class="production-approval-signature-box">
       <h4>Chữ ký duyệt cấp 2</h4>
       <canvas class="production-signature" width="600" height="200" aria-label="Bảng ký duyệt" data-approval-signature></canvas>
@@ -481,12 +506,12 @@ function actionPanel(order) {
     </div>
     <div class="production-rejection-box" data-final-price-box hidden>
       <h4>Điều chỉnh giá cuối cùng</h4>
-      <p class="production-hint">Giá bán (kế toán): <strong>${order.sellingPrice?.value ? `${formatNumber(order.sellingPrice.value)} đ/sản phẩm` : 'Chưa nhập'}</strong></p>
+      <p class="production-hint">${order.level1SellingPrice?.value ? 'Giá cấp 1 chốt' : 'Giá bán (kế toán)'}: <strong>${(order.level1SellingPrice?.value ?? order.sellingPrice?.value) ? `${formatNumber(order.level1SellingPrice?.value ?? order.sellingPrice.value)} đ/sản phẩm` : 'Chưa nhập'}</strong></p>
       <p class="production-hint">Giá nhập bên dưới sẽ được lưu làm giá cuối sau khi cấp 2 xác nhận.</p>
       <label>Giá bán cuối cùng thay thế (đ/sản phẩm)<input name="finalSellingPrice" type="number" min="1" step="1" inputmode="numeric" required /></label>
       <div class="production-form-actions"><button class="production-button is-ghost" type="button" data-cancel-reject>Quay lại</button><button class="production-button" type="button" data-action="approve-final-price" disabled data-approve-button>Chốt giá thay thế &amp; duyệt</button></div>
     </div>
-    <div class="production-form-actions" data-approval-actions><button class="production-button is-danger" type="button" data-show-reject>Từ chối giá Bước 6</button><button class="production-button" type="button" data-action="approve" disabled data-approve-button>Duyệt theo giá Bước 6</button></div>`,
+    <div class="production-form-actions" data-approval-actions><button class="production-button is-danger" type="button" data-show-reject>Từ chối giá ${order.level1SellingPrice?.value ? 'cấp 1' : 'Bước 6'}</button><button class="production-button" type="button" data-action="approve" disabled data-approve-button>Duyệt theo giá ${order.level1SellingPrice?.value ? 'cấp 1' : 'Bước 6'}</button></div>`,
     rejected: () => `<div class="production-form-actions"><button class="production-button" type="button" data-resubmit>Sửa &amp; gửi lại</button></div>`,
     'fabric-prep-before-wash': () => `<p class="production-hint">Nhập mã vải, số m trước wash và số lượng theo size. Số lượng vải được tính bằng định mức ban đầu nhân tổng cộng; số m sau wash sẽ được cập nhật ở bước đối chiếu.</p>
       <section class="production-paper-back is-step-editor">
@@ -760,7 +785,7 @@ function openDetail(orderId, options = {}) {
   const approval1SellingPrice = approvalSuggestedPrice(order, 1);
   const mainAction = actionPanel(order);
   detailModal.dataset.orderId = order.id;
-  const approvalReview = ['approval-1', 'approval-2', 'final-approval-2'].includes(order.status);
+  const approvalReview = ['approval-1', 'approval-2', 'price-approval-1', 'final-approval-2'].includes(order.status);
   detail.innerHTML = `
     <div class="production-detail-head">
       <div><span class="production-eyebrow">${escapeHtml(order.code)}</span><h2 id="production-detail-title">${escapeHtml(proposal.productCode)} · ${escapeHtml(proposal.productName)}</h2></div>

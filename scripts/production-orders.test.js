@@ -520,6 +520,7 @@ test("fabric prep is the third workflow stage and precedes post-wash reconciliat
       "handover",
       "workshop-receive",
       "selling-price",
+      "price-approval-1",
       "final-approval-2",
       "print-label",
       "production-complete",
@@ -527,16 +528,18 @@ test("fabric prep is the third workflow stage and precedes post-wash reconciliat
       "view-history",
     ]);
     assert.deepEqual(
-      ["approval-1", "approval-2", "fabric-prep-before-wash", "reconcile", "fabric-prep", "handover", "workshop-receive", "selling-price", "final-approval-2", "print-label", "in-production", "product-receive"]
+      ["approval-1", "approval-2", "fabric-prep-before-wash", "reconcile", "fabric-prep", "handover", "workshop-receive", "selling-price", "price-approval-1", "final-approval-2", "print-label", "in-production", "product-receive"]
         .map((stage) => response.body.stages[stage].step),
-      ["Bước 1", "Bước 2", "Bước 3", "Bước 4", "Bước 5", "Bước 6", "Bước 7", "Bước 8", "Bước 9", "Bước 10", "Bước 11", "Bước 12"],
+      ["Bước 1", "Bước 2", "Bước 3", "Bước 4", "Bước 5", "Bước 6", "Bước 7", "Bước 8", "Bước 9", "Bước 10", "Bước 11", "Bước 12", "Bước 13"],
     );
     assert.equal(response.body.roles["fabric-prep"].label, "Bước 3 · Soạn vải");
     assert.equal(response.body.roles["fabric-prep-after-wash"].label, "Bước 5 · Xác nhận bảng sau wash");
     assert.equal(response.body.stages["fabric-prep"].role, "fabric-prep-after-wash");
     assert.equal(response.body.roles.reconcile.label, "Bước 4 · Đối chiếu sau wash");
-    assert.equal(response.body.roles["final-approval-2"].label, "Bước 9 · Duyệt cấp 2");
-    assert.equal(response.body.roles["product-receive"].label, "Bước 12 · Tiếp nhận sản phẩm");
+    assert.equal(response.body.roles["price-approval-1"].label, "Bước 9 · Duyệt cấp 1 giá bán");
+    assert.equal(response.body.roles["final-approval-2"].label, "Bước 10 · Duyệt cấp 2");
+    assert.equal(response.body.roles["product-receive"].label, "Bước 13 · Tiếp nhận sản phẩm");
+    assert.deepEqual(response.body.stageOrder.slice(7, 10), ["selling-price", "price-approval-1", "final-approval-2"]);
     assert.deepEqual(response.body.stageOrder.slice(-3), ["print-label", "in-production", "product-receive"]);
     assert.equal(response.body.stages.handover.label, "BÀN GIAO ĐỀ XUẤT SẢN XUẤT");
   } finally {
@@ -621,15 +624,80 @@ test("workshop receive moves to selling price calculation", async () => {
   }
 });
 
-test("accountant selling price moves the order to final approval level 2", async () => {
+test("accountant selling price moves the order to level-1 price approval", async () => {
   const initial = order("selling-price");
   initial.workshop = { expectedDate: "2027-12-31" };
   const fixture = setup(initial, "selling-price");
   try {
     const response = await postAction(fixture.api, "selling-price", { sellingPrice: "250000" });
     assert.equal(response.status, 200);
-    assert.equal(response.body.order.status, "final-approval-2");
+    assert.equal(response.body.order.status, "price-approval-1");
     assert.equal(response.body.order.sellingPrice.value, 250000);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("level-1 approves the step-8 selling price with a signature, then level 2 reviews it", async () => {
+  const initial = order("price-approval-1");
+  initial.workshop = { expectedDate: "2027-12-31" };
+  initial.sellingPrice = { value: 250000, at: "2026-12-07T01:00:00.000Z", id: "accountant", name: "Kế toán" };
+  const fixture = setup(initial, "price-approval-1");
+  try {
+    const unsigned = await postAction(fixture.api, "approve", { approvalName: "Duyệt cấp 1" });
+    assert.equal(unsigned.status, 400);
+    assert.match(unsigned.body, /ký/);
+
+    const approved = await postAction(fixture.api, "approve", {
+      approvalName: "Duyệt cấp 1",
+      approvalSignature: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB",
+    });
+    assert.equal(approved.status, 200);
+    assert.equal(approved.body.order.status, "final-approval-2");
+    assert.equal(approved.body.order.approvals["price-approval-1"].name, "Duyệt cấp 1");
+    assert.match(approved.body.order.history.at(-1).action, /^Duyệt cấp 1 giá bán 250\.000 đ/);
+    assert.deepEqual([approved.body.order.level1SellingPrice.value, approved.body.order.level1SellingPrice.source], [250000, "step-8"]);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("level 1 can reject the step-8 price with a replacement price that level 2 then approves", async () => {
+  const initial = order("price-approval-1");
+  initial.workshop = { expectedDate: "2027-12-31" };
+  initial.sellingPrice = { value: 250000, at: "2026-12-07T01:00:00.000Z", id: "accountant", name: "Kế toán" };
+  const fixture = setup(initial, "price-approval-1");
+  const signature = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
+  try {
+    const invalid = await postAction(fixture.api, "approve", { approvalName: "Cấp 1", approvalSignature: signature, finalSellingPrice: "0" });
+    assert.equal(invalid.status, 400);
+    const adjusted = await postAction(fixture.api, "approve", { approvalName: "Cấp 1", approvalSignature: signature, finalSellingPrice: "280000" });
+    assert.equal(adjusted.status, 200);
+    assert.equal(adjusted.body.order.status, "final-approval-2");
+    assert.deepEqual([adjusted.body.order.level1SellingPrice.value, adjusted.body.order.level1SellingPrice.source], [280000, "adjusted-at-level-1"]);
+    assert.equal(adjusted.body.order.sellingPrice.value, 250000);
+    assert.match(adjusted.body.order.history.at(-1).action, /^Từ chối giá Bước 8, cấp 1 chốt giá thay thế 280\.000 đ/);
+
+    const orders = JSON.parse(fs.readFileSync(fixture.orderFile, "utf8"));
+    fs.writeFileSync(path.join(path.dirname(fixture.orderFile), "production-settings.json"), JSON.stringify({ assignees: { "final-approval-2": ["receiver"] } }));
+    assert.equal(orders[0].status, "final-approval-2");
+    const final = await postAction(fixture.api, "approve", { approvalName: "Cấp 2", approvalSignature: signature });
+    assert.equal(final.status, 200);
+    assert.equal(final.body.order.finalSellingPrice.value, 280000);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("level-1 price approval can send the order back to the selling-price step", async () => {
+  const initial = order("price-approval-1");
+  initial.workshop = { expectedDate: "2027-12-31" };
+  initial.sellingPrice = { value: 250000, at: "2026-12-07T01:00:00.000Z", id: "accountant", name: "Kế toán" };
+  const fixture = setup(initial, "price-approval-1");
+  try {
+    const response = await postAction(fixture.api, "send-back", { note: "Giá bán thấp hơn giá xưởng" });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.order.status, "selling-price");
   } finally {
     fixture.cleanup();
   }

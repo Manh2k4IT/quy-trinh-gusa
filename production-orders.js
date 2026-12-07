@@ -4,7 +4,7 @@ const crypto = require("node:crypto");
 
 // QT.SX.01 — từ lập đề xuất sản xuất đến tiếp nhận sản phẩm.
 const stages = {
-  "approval-1": { label: "Chờ duyệt cấp 1", role: "approval-1", step: "Bước 1" },
+  "approval-1": { label: "Duyệt đề xuất", role: "approval-1", step: "Bước 1" },
   "approval-2": { label: "Chờ duyệt cấp 2", role: "approval-2", step: "Bước 2" },
   "fabric-prep-before-wash": { label: "Soạn vải", role: "fabric-prep", step: "Bước 3" },
   reconcile: { label: "Đối chiếu sau wash", role: "reconcile", step: "Bước 4" },
@@ -12,14 +12,15 @@ const stages = {
   handover: { label: "BÀN GIAO ĐỀ XUẤT SẢN XUẤT", role: "handover", step: "Bước 6" },
   "workshop-receive": { label: "Xưởng nhận & báo giá", role: "workshop-receive", step: "Bước 7" },
   "selling-price": { label: "Tính giá bán", role: "selling-price", step: "Bước 8" },
-  "print-label": { label: "In tem", role: "print-label", step: "Bước 10" },
-  "in-production": { label: "Đang sản xuất", role: "production-complete", step: "Bước 11" },
-  "final-approval-2": { label: "Duyệt cấp 2", role: "final-approval-2", step: "Bước 9" },
-  "product-receive": { label: "Tiếp nhận sản phẩm", role: "product-receive", step: "Bước 12" },
+  "price-approval-1": { label: "Duyệt cấp 1", role: "price-approval-1", step: "Bước 9" },
+  "print-label": { label: "In tem", role: "print-label", step: "Bước 11" },
+  "in-production": { label: "Đang sản xuất", role: "production-complete", step: "Bước 12" },
+  "final-approval-2": { label: "Duyệt cấp 2", role: "final-approval-2", step: "Bước 10" },
+  "product-receive": { label: "Tiếp nhận sản phẩm", role: "product-receive", step: "Bước 13" },
   completed: { label: "Hoàn tất", role: null, step: "Hoàn tất" },
   rejected: { label: "Bị từ chối", role: "create", step: "Sửa & gửi lại" },
 };
-const stageOrder = ["approval-1", "approval-2", "fabric-prep-before-wash", "reconcile", "fabric-prep", "handover", "workshop-receive", "selling-price", "final-approval-2", "print-label", "in-production", "product-receive"];
+const stageOrder = ["approval-1", "approval-2", "fabric-prep-before-wash", "reconcile", "fabric-prep", "handover", "workshop-receive", "selling-price", "price-approval-1", "final-approval-2", "print-label", "in-production", "product-receive"];
 // Phân công theo từng bước của QT.SX.01.
 const roles = {
   create: { label: "Lập & ký phiếu đề xuất sản xuất", hint: "Thống kê mã cần sản xuất, lập phiếu, ký tên; sửa & gửi lại khi bị từ chối." },
@@ -31,10 +32,11 @@ const roles = {
   handover: { label: "Bước 6 · Bàn giao đề xuất sản xuất", hint: "Ký phiếu, bàn giao bộ đề xuất và vải, chụp ảnh xác nhận." },
   "workshop-receive": { label: "Bước 7 · Xưởng nhận vải & báo giá", hint: "Xác nhận đã nhận, nhập đơn giá và ngày giao dự kiến." },
   "selling-price": { label: "Bước 8 · Tính giá bán", hint: "Kế toán nhập giá bán theo sản phẩm." },
-  "final-approval-2": { label: "Bước 9 · Duyệt cấp 2", hint: "Duyệt cấp 2 bằng chữ ký sau khi đã tính giá bán." },
-  "print-label": { label: "Bước 10 · In tem", hint: "In tem sản phẩm và chụp ảnh xác nhận tem đã in." },
-  "production-complete": { label: "Bước 11 · Hoàn tất sản xuất", hint: "Báo hoàn tất khi xưởng đã sản xuất xong để chuyển sang tiếp nhận sản phẩm." },
-  "product-receive": { label: "Bước 12 · Tiếp nhận sản phẩm", hint: "Nhập số lượng thực nhận và tải ảnh chứng từ đã xác nhận cùng ảnh sản phẩm." },
+  "price-approval-1": { label: "Bước 9 · Duyệt cấp 1 giá bán", hint: "Duyệt bằng chữ ký giá bán đã tính ở Bước 8; nếu chưa đúng thì trả lại Bước 8." },
+  "final-approval-2": { label: "Bước 10 · Duyệt cấp 2", hint: "Duyệt cấp 2 bằng chữ ký sau khi cấp 1 đã duyệt giá bán." },
+  "print-label": { label: "Bước 11 · In tem", hint: "In tem sản phẩm và chụp ảnh xác nhận tem đã in." },
+  "production-complete": { label: "Bước 12 · Hoàn tất sản xuất", hint: "Báo hoàn tất khi xưởng đã sản xuất xong để chuyển sang tiếp nhận sản phẩm." },
+  "product-receive": { label: "Bước 13 · Tiếp nhận sản phẩm", hint: "Nhập số lượng thực nhận và tải ảnh chứng từ đã xác nhận cùng ảnh sản phẩm." },
   "view-history": { label: "Quyền xem lại tiến độ quy trình", hint: "Xem hồ sơ, nhấn các bước 1, 2, 3… để xem người xử lý, thời gian, ghi chú và ảnh đã lưu." },
 };
 // Phân công cũ theo vai trò → bước tương ứng.
@@ -91,6 +93,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     handover: (action) => action === "Ký phiếu, bàn giao bộ đề xuất & vải cho xưởng",
     "workshop-receive": (action) => action === "Xưởng nhận đủ bộ đề xuất & vải; nhập đơn giá, ngày giao dự kiến",
     "selling-price": (action) => action.startsWith("Đã tính giá bán "),
+    "price-approval-1": (action) => action.startsWith("Duyệt cấp 1 giá bán ") || action.startsWith("Từ chối giá Bước 8"),
     "final-approval-2": (action) => action.startsWith("Duyệt giá Bước 6") || action.startsWith("Từ chối giá Bước 6"),
     "print-label": (action) => action === "Đã in tem và lưu ảnh xác nhận",
     "in-production": (action) => action === "Xưởng báo hoàn tất sản xuất",
@@ -358,7 +361,14 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
   // Mỗi hành động trả về trạng thái kế tiếp; ném Error để báo lỗi cho người dùng.
   const actions = {
     approve(order, user, payload) {
-      if (!["approval-1", "approval-2", "final-approval-2"].includes(order.status)) throw new Error("Đề xuất không ở bước duyệt.");
+      if (!["approval-1", "approval-2", "price-approval-1", "final-approval-2"].includes(order.status)) throw new Error("Đề xuất không ở bước duyệt.");
+      // Step 9: level 1 approves the step-8 price, or rejects it and sets a replacement price; level 2 reviews that price.
+      const usesAdjustedLevel1Price = order.status === "price-approval-1" && Object.prototype.hasOwnProperty.call(payload, "finalSellingPrice");
+      if (order.status === "price-approval-1") {
+        const level1Price = amount(usesAdjustedLevel1Price ? payload.finalSellingPrice : order.sellingPrice?.value, { integer: true });
+        if (!level1Price) throw new Error(usesAdjustedLevel1Price ? "Vui lòng nhập giá bán thay thế hợp lệ." : "Chưa có giá bán tính ở Bước 8.");
+        order.level1SellingPrice = { value: level1Price, source: usesAdjustedLevel1Price ? "adjusted-at-level-1" : "step-8", at: new Date().toISOString(), ...actor(user) };
+      }
       const approvalName = text(payload.approvalName, 150);
       const approvalSignature = typeof payload.approvalSignature === "string" ? payload.approvalSignature : "";
       if (!approvalName) throw new Error("Vui lòng nhập họ và tên người duyệt.");
@@ -380,7 +390,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
       }
       const usesAdjustedFinalPrice = order.status === "final-approval-2" && Object.prototype.hasOwnProperty.call(payload, "finalSellingPrice");
       if (order.status === "final-approval-2") {
-        const finalSellingPrice = amount(usesAdjustedFinalPrice ? payload.finalSellingPrice : order.sellingPrice?.value, { integer: true });
+        const finalSellingPrice = amount(usesAdjustedFinalPrice ? payload.finalSellingPrice : order.level1SellingPrice?.value ?? order.sellingPrice?.value, { integer: true });
         if (!finalSellingPrice) throw new Error(usesAdjustedFinalPrice ? "Vui lòng nhập giá bán cuối cùng hợp lệ." : "Chưa có giá bán tính ở Bước 6.");
         order.finalSellingPrice = {
           value: finalSellingPrice,
@@ -392,6 +402,10 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
       order.approvals = { ...order.approvals, [order.status]: { ...actor(user), name: approvalName, signatureData: approvalSignature, at: new Date().toISOString() } };
       const historyAction = order.status === "approval-1"
         ? "Đã duyệt cấp 1"
+        : order.status === "price-approval-1"
+          ? usesAdjustedLevel1Price
+            ? `Từ chối giá Bước 8, cấp 1 chốt giá thay thế ${order.level1SellingPrice.value.toLocaleString("vi-VN")} đ/sản phẩm`
+            : `Duyệt cấp 1 giá bán ${order.level1SellingPrice.value.toLocaleString("vi-VN")} đ/sản phẩm`
         : order.status === "final-approval-2"
           ? usesAdjustedFinalPrice
             ? `Từ chối giá Bước 6, chốt giá thay thế ${order.finalSellingPrice.value.toLocaleString("vi-VN")} đ/sản phẩm`
@@ -400,6 +414,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
       addHistory(order, user, historyAction, text(payload.note, 500));
       if (order.status === "approval-1") return "approval-2";
       if (order.status === "approval-2") return "fabric-prep-before-wash";
+      if (order.status === "price-approval-1") return "final-approval-2";
       return "print-label";
     },
     reject(order, user, payload) {
@@ -544,7 +559,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
       if (!sellingPrice) throw new Error("Vui lòng nhập giá bán (đồng/sản phẩm).");
       order.sellingPrice = { value: sellingPrice, at: new Date().toISOString(), ...actor(user) };
       addHistory(order, user, `Đã tính giá bán ${sellingPrice.toLocaleString("vi-VN")} đ/sản phẩm`, text(payload.note, 500));
-      return "final-approval-2";
+      return "price-approval-1";
     },
     "confirm-label-print"(order, user, payload) {
       if (order.status !== "print-label") throw new Error("Đề xuất không ở bước in tem.");
@@ -699,8 +714,8 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     const hasFinalApproval = Boolean(order.approvals?.["final-approval-2"]);
     const finalSellingPrice = order.finalSellingPrice?.source === "adjusted-at-final-approval"
       ? order.finalSellingPrice
-      : hasFinalApproval && order.sellingPrice?.value != null
-        ? { ...order.finalSellingPrice, value: order.sellingPrice.value, source: "step-6" }
+      : hasFinalApproval && (order.level1SellingPrice?.value ?? order.sellingPrice?.value) != null
+        ? { ...order.finalSellingPrice, value: order.level1SellingPrice?.value ?? order.sellingPrice.value, source: "step-6" }
         : order.finalSellingPrice;
     const overLimitItems = (order.fabrics || []).filter((fabric) => washLoss(fabric) > maxWashLoss).map((fabric) => ({
       fabricCode: fabric.fabricCode,
