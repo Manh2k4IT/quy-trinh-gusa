@@ -796,6 +796,41 @@ function getAttendance() {
   }
 }
 
+function isWeekendTime(time) {
+  const day = new Date(time).getUTCDay();
+  return day === 0 || day === 6;
+}
+
+// One-time repair: approved multi-day proposals used to mark Saturdays and Sundays too,
+// so those weekend days showed up (and counted) as leave / other days in the overview.
+function removeWeekendDaysMarkedByProposals() {
+  const markerPath = dataPath("weekend-proposal-days-removed.flag");
+  if (fs.existsSync(markerPath)) return;
+  const attendance = getAttendance();
+  let removed = 0;
+  for (const proposal of getProposals()) {
+    if (proposal.status !== "approved" || !["leave", "unauthorized-leave", "other"].includes(proposal.type)) continue;
+    const startDate = proposal.dateFrom || proposal.date;
+    const endDate = proposal.dateTo || proposal.date || startDate;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate || "") || !/^\d{4}-\d{2}-\d{2}$/.test(endDate || "") || endDate < startDate) continue;
+    const records = attendance[proposal.userId];
+    if (!records) continue;
+    const endTime = Date.parse(`${endDate}T00:00:00.000Z`);
+    for (let time = Date.parse(`${startDate}T00:00:00.000Z`); time <= endTime; time += 86400000) {
+      if (!isWeekendTime(time)) continue;
+      const date = new Date(time).toISOString().slice(0, 10);
+      const record = records[date];
+      if (record && record.status === proposal.type && !record.checkIn) {
+        delete records[date];
+        removed += 1;
+      }
+    }
+  }
+  if (removed) fs.writeFileSync(attendancePath, JSON.stringify(attendance, null, 2));
+  fs.writeFileSync(markerPath, new Date().toISOString());
+  if (removed) console.log(`Removed ${removed} weekend day(s) marked by approved proposals.`);
+}
+
 function applyApprovedLeaveToAttendance(proposal) {
   if (!proposal.userId) return;
   if (proposal.type === "half-day") {
@@ -826,6 +861,8 @@ function applyApprovedLeaveToAttendance(proposal) {
   const records = attendance[proposal.userId] || {};
   const endTime = Date.parse(`${endDate}T00:00:00.000Z`);
   for (let time = Date.parse(`${startDate}T00:00:00.000Z`); time <= endTime; time += 86400000) {
+    // Saturdays and Sundays are days off: a multi-day proposal never marks (or counts) them.
+    if (isWeekendTime(time)) continue;
     const date = new Date(time).toISOString().slice(0, 10);
     const record = records[date] || { date };
     record.date = date;
@@ -2834,6 +2871,12 @@ server.on("error", (error) => {
   }
   process.exit(1);
 });
+
+try {
+  removeWeekendDaysMarkedByProposals();
+} catch (error) {
+  console.error("Weekend proposal-day cleanup failed:", error);
+}
 
 server.listen(port, "0.0.0.0", () => {
   console.log(`Gusa Quy Trinh: http://localhost:${port}`);

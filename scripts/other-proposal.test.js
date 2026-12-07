@@ -51,9 +51,15 @@ test.before(async () => {
   }
   fs.writeFileSync(path.join(directory, "users.json"), JSON.stringify(users));
   fs.writeFileSync(path.join(directory, "sessions.json"), JSON.stringify(sessions));
-  fs.writeFileSync(path.join(directory, "proposals.json"), "[]");
+  // An old approved leave (Fri 2 Oct – Mon 5 Oct) that was applied before weekends were skipped.
+  fs.writeFileSync(path.join(directory, "proposals.json"), JSON.stringify([
+    { id: "old-leave", userId: "employee", userName: "employee", type: "leave", date: "2026-10-02", dateFrom: "2026-10-02", dateTo: "2026-10-05", reason: "Về quê", status: "approved", createdAt: "2026-09-30T00:00:00Z" },
+  ]));
   fs.writeFileSync(path.join(directory, "attendance.json"), JSON.stringify({
-    employee: { "2026-11-12": { date: "2026-11-12", status: "completed", workMode: "office", checkIn: "2026-11-12T01:30:00Z", checkOut: "2026-11-12T10:30:00Z" } },
+    employee: {
+      "2026-11-12": { date: "2026-11-12", status: "completed", workMode: "office", checkIn: "2026-11-12T01:30:00Z", checkOut: "2026-11-12T10:30:00Z" },
+      ...Object.fromEntries(["2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05"].map((date) => [date, { date, status: "leave" }])),
+    },
   }));
   for (const file of ["organization-chart.json", "organization-profiles.json", "organization-members.json", "payment-template.json"]) {
     fs.writeFileSync(path.join(directory, file), "{}");
@@ -101,8 +107,17 @@ const call = (url, role, body) => fetch(`${baseUrl}${url}`, {
   ...(body ? { body: JSON.stringify(body) } : {}),
 });
 
-test("an approved other proposal marks every day of its range in attendance", async () => {
-  const payload = { type: "other", dateFrom: "2026-11-12", dateTo: "2026-11-14", date: "2026-11-12", reason: "Gặp đối tác", signatureName: "Nguyễn Văn A", signatureData: signaturePng() };
+test("startup removes weekend days that old approved proposals marked", () => {
+  const attendance = JSON.parse(fs.readFileSync(path.join(directory, "attendance.json"), "utf8")).employee;
+  assert.equal(attendance["2026-10-02"].status, "leave");
+  assert.equal(attendance["2026-10-03"], undefined);
+  assert.equal(attendance["2026-10-04"], undefined);
+  assert.equal(attendance["2026-10-05"].status, "leave");
+});
+
+test("an approved other proposal marks the weekdays of its range in attendance", async () => {
+  // Thu 12 Nov – Mon 16 Nov 2026: Saturday 14 and Sunday 15 are days off.
+  const payload = { type: "other", dateFrom: "2026-11-12", dateTo: "2026-11-16", date: "2026-11-12", reason: "Gặp đối tác", signatureName: "Nguyễn Văn A", signatureData: signaturePng() };
   const missingSubject = await call("/api/proposals", "employee", payload);
   assert.equal(missingSubject.status, 400);
   assert.match(await missingSubject.text(), /tên đề xuất/);
@@ -112,18 +127,20 @@ test("an approved other proposal marks every day of its range in attendance", as
   const { proposal } = await created.json();
   assert.equal(proposal.subject, "Đi công tác Hà Nội");
   assert.equal(proposal.dateFrom, "2026-11-12");
-  assert.equal(proposal.dateTo, "2026-11-14");
+  assert.equal(proposal.dateTo, "2026-11-16");
 
   const html = await (await call(`/api/proposals/${proposal.id}/document?format=html`, "employee")).text();
   assert.ok(html.includes("ĐƠN ĐỀ XUẤT ĐI CÔNG TÁC HÀ NỘI"));
 
   assert.equal((await call("/api/proposals/status", "admin", { id: proposal.id, status: "approved" })).status, 200);
   const attendance = JSON.parse(fs.readFileSync(path.join(directory, "attendance.json"), "utf8")).employee;
-  for (const date of ["2026-11-12", "2026-11-13", "2026-11-14"]) {
+  for (const date of ["2026-11-12", "2026-11-13", "2026-11-16"]) {
     assert.equal(attendance[date].status, "other", date);
     assert.equal(attendance[date].otherSubject, "Đi công tác Hà Nội", date);
     assert.equal(attendance[date].checkIn, undefined, date);
   }
+  assert.equal(attendance["2026-11-14"], undefined);
+  assert.equal(attendance["2026-11-15"], undefined);
 });
 
 test("half-day proposals can attach a supporting document", async () => {
@@ -155,10 +172,10 @@ test("half-day proposals can attach a supporting document", async () => {
 
 test("the attendance overview can return a day range instead of a month", async () => {
   const days = async (query) => Object.keys((await (await call(`/api/attendance-overview?${query}`, "admin")).json()).users.find((user) => user.id === "employee").records).sort();
-  assert.deepEqual(await days("from=2026-11-13&to=2026-11-14&report=online"), ["2026-11-13", "2026-11-14"]);
+  assert.deepEqual(await days("from=2026-11-13&to=2026-11-16&report=online"), ["2026-11-13", "2026-11-16"]);
   assert.deepEqual(await days("from=2026-11-12&to=2026-11-12&report=online"), ["2026-11-12"]);
   // An invalid or reversed range falls back to the month.
-  assert.deepEqual(await days("month=2026-11&from=2026-11-14&to=2026-11-12"), ["2026-11-12", "2026-11-13", "2026-11-14"]);
+  assert.deepEqual(await days("month=2026-11&from=2026-11-14&to=2026-11-12"), ["2026-11-12", "2026-11-13", "2026-11-16"]);
 });
 
 test("admins can set or clear the other status on a day", async () => {
