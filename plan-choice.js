@@ -7,9 +7,37 @@
   const section = document.createElement('section');
   section.className = 'plan-assignments';
   section.id = 'plan-assignments';
-  section.innerHTML = '<header><h2>Kế hoạch của tôi</h2><p>Các kế hoạch có bạn tham gia. Chọn 1 ngày về sớm hoặc đi trễ trong 7 ngày kể từ ngày thực hiện. Hạn chọn: đến hết ngày thực hiện. <strong>Đã chọn thì không đổi được.</strong></p></header><div class="plan-assignment-list" data-plan-assignment-list><p class="plan-assignment-empty">Đang tải...</p></div>';
+  section.innerHTML = '<header><h2>Kế hoạch của tôi</h2><p>Các kế hoạch có bạn tham gia. Chọn 1 ngày về sớm hoặc đi trễ trong 7 ngày kể từ ngày thực hiện. Hạn chọn: đến hết ngày thực hiện. Khi mọi người chọn xong (hoặc hết hạn), kế hoạch mới được gửi đi duyệt. <strong>Đã chọn thì không đổi được.</strong></p></header><div class="plan-assignment-filter" role="search"><label>Từ ngày<input type="date" data-plan-filter="from" /></label><label>Đến ngày<input type="date" data-plan-filter="to" /></label><button type="button" data-plan-filter-clear hidden>Xóa lọc</button><span data-plan-filter-count></span></div><div class="plan-assignment-list" data-plan-assignment-list><p class="plan-assignment-empty">Đang tải...</p></div>';
   cards.after(section);
   const list = section.querySelector('[data-plan-assignment-list]');
+  const filterFrom = section.querySelector('[data-plan-filter="from"]');
+  const filterTo = section.querySelector('[data-plan-filter="to"]');
+  const filterClear = section.querySelector('[data-plan-filter-clear]');
+  const filterCount = section.querySelector('[data-plan-filter-count]');
+  let allAssignments = [];
+  // A plan matches when its week (plan date to 6 days after) overlaps the chosen range.
+  function showFiltered() {
+    const from = filterFrom.value;
+    const to = filterTo.value;
+    filterClear.hidden = !from && !to;
+    if (!allAssignments.length) return;
+    const shown = allAssignments.filter((item) => (!from || item.weekEnd >= from) && (!to || item.date <= to));
+    filterCount.textContent = from || to ? `${shown.length}/${allAssignments.length} kế hoạch` : '';
+    if (!shown.length) {
+      list.innerHTML = '<p class="plan-assignment-empty">Không có kế hoạch nào trong khoảng ngày này.</p>';
+      return;
+    }
+    list.replaceChildren(...shown.map(render));
+  }
+  filterFrom.addEventListener('change', () => { filterTo.min = filterFrom.value; showFiltered(); });
+  filterTo.addEventListener('change', () => { filterFrom.max = filterTo.value; showFiltered(); });
+  filterClear.addEventListener('click', () => {
+    filterFrom.value = '';
+    filterTo.value = '';
+    filterFrom.max = '';
+    filterTo.min = '';
+    showFiltered();
+  });
   const escapeText = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const day = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value.split('-').reverse().join('/') : value || '');
   const weekday = (value) => new Date(`${value}T00:00:00`).toLocaleDateString('vi-VN', { weekday: 'long' });
@@ -89,7 +117,9 @@
           body: JSON.stringify(Object.fromEntries(new FormData(formElement))),
         });
         if (!response.ok) throw new Error(await response.text() || 'Không lưu được lựa chọn.');
-        card.replaceWith(render((await response.json()).assignment));
+        const updated = (await response.json()).assignment;
+        allAssignments = allAssignments.map((item) => (item.id === updated.id ? updated : item));
+        card.replaceWith(render(updated));
       } catch (error) {
         status.textContent = error.message;
         button.disabled = false;
@@ -110,7 +140,8 @@
       // Plans still waiting for this member's choice come first.
       const rank = (item) => (item.choice ? 1 : item.choiceOpen ? 0 : 2);
       assignments.sort((a, b) => rank(a) - rank(b) || b.date.localeCompare(a.date));
-      list.replaceChildren(...assignments.map(render));
+      allAssignments = assignments;
+      showFiltered();
       if (location.hash === '#plan-assignments') section.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch {
       list.innerHTML = '<p class="plan-assignment-empty">Không tải được danh sách kế hoạch.</p>';

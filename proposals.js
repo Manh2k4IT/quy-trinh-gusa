@@ -155,7 +155,7 @@ const typeLabels = {
   other: 'Đề xuất khác',
   'schedule-change': 'Kế hoạch thay đổi giờ làm',
 };
-const proposalStatusLabels = { submitted: 'Đã gửi báo cáo', pending: 'Đang chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', canceled: 'Đã hủy' };
+const proposalStatusLabels = { collecting: 'Chờ thành viên chọn ngày', submitted: 'Đã gửi báo cáo', pending: 'Đang chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', canceled: 'Đã hủy' };
 const attendancePeriodLabels = { 'half-day-morning': 'Nửa buổi sáng', 'half-day-afternoon': 'Nửa buổi chiều' };
 
 function renderProposals(proposals) {

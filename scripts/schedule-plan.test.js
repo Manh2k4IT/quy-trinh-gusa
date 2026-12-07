@@ -223,6 +223,26 @@ test("each member picks one day in the plan's week, once, and cannot change it",
   assert.deepEqual((await mine("employee")).members, [{ name: "employee", self: true, adjustment: "early-leave", date: "2099-12-20", time: "15:00" }]);
 });
 
+test("a plan waits for its members and reaches managers only once everyone has picked", async () => {
+  const created = await call("/api/proposals", "employee", { ...planPayload([{ id: "employee" }, { id: "admin" }]), subject: "Livestream chờ chọn", date: "2099-11-02" });
+  const { proposal } = await created.json();
+  assert.equal(proposal.status, "collecting");
+  const inReport = async () => (await (await call("/api/proposals?scope=all", "admin")).json()).proposals.find((item) => item.id === proposal.id);
+  const inBell = async () => (await (await call("/api/notifications", "admin")).json()).items.some((item) => item.id === `plan-${proposal.id}`);
+  const own = async () => (await (await call("/api/proposals", "employee")).json()).proposals.find((item) => item.id === proposal.id);
+  assert.equal(await inReport(), undefined);
+  assert.equal(await inBell(), false);
+  assert.equal((await own()).status, "collecting");
+
+  await call(`/api/proposals/${proposal.id}/plan-choice`, "employee", { adjustment: "late", date: "2099-11-03", time: "10:00" });
+  assert.equal(await inReport(), undefined);
+  assert.equal((await own()).status, "collecting");
+
+  await call(`/api/proposals/${proposal.id}/plan-choice`, "admin", { adjustment: "early-leave", date: "2099-11-04", time: "16:00" });
+  assert.equal((await inReport()).status, "submitted");
+  assert.equal(await inBell(), true);
+});
+
 test("a member can no longer pick once the plan date has passed", async () => {
   const created = await call("/api/proposals", "admin", { ...planPayload([{ id: "employee" }]), subject: "Livestream đã qua", date: "2020-01-06" });
   assert.equal(created.status, 201);
@@ -235,13 +255,17 @@ test("a member can no longer pick once the plan date has passed", async () => {
   assert.match(await response.text(), /hết hạn chọn/);
   const bell = (await (await call("/api/notifications", "employee")).json()).items;
   assert.ok(!bell.some((item) => item.id === `plan-choice-${proposal.id}`));
+  // Past the deadline the plan goes to the managers even though not everyone picked.
+  const listed = (await (await call("/api/proposals?scope=all", "admin")).json()).proposals.find((item) => item.id === proposal.id);
+  assert.equal(listed.status, "submitted");
 });
 
 test("a schedule plan is only reported: it is never pending, approved or queued for review", async () => {
-  const created = await call("/api/proposals", "employee", { ...planPayload(), date: "2026-12-19", planMembers: JSON.stringify([{ id: "employee" }]) });
+  const created = await call("/api/proposals", "employee", { ...planPayload(), date: "2099-12-19", planMembers: JSON.stringify([{ id: "employee" }]) });
+  await call(`/api/proposals/${(await created.clone().json()).proposal.id}/plan-choice`, "employee", { adjustment: "late", date: "2099-12-19", time: "10:00" });
   assert.equal(created.status, 201);
   const { proposal } = await created.json();
-  assert.equal(proposal.status, "submitted");
+  assert.equal(proposal.status, "collecting");
 
   const approve = await call("/api/proposals/status", "admin", { id: proposal.id, status: "approved" });
   assert.equal(approve.status, 409);
@@ -255,7 +279,8 @@ test("a schedule plan is only reported: it is never pending, approved or queued 
 });
 
 test("each manager marks a plan as seen for themselves and can unmark it", async () => {
-  const created = await call("/api/proposals", "employee", { ...planPayload(), date: "2026-12-26", planMembers: JSON.stringify([{ id: "employee" }]) });
+  const created = await call("/api/proposals", "employee", { ...planPayload(), date: "2099-12-26", planMembers: JSON.stringify([{ id: "employee" }]) });
+  await call(`/api/proposals/${(await created.clone().json()).proposal.id}/plan-choice`, "employee", { adjustment: "late", date: "2099-12-26", time: "10:00" });
   const { proposal } = await created.json();
   const seenOf = async () => (await (await call("/api/proposals?scope=all", "admin")).json()).proposals.find((item) => item.id === proposal.id).viewerSeen;
   assert.equal(await seenOf(), false);
@@ -271,7 +296,8 @@ test("each manager marks a plan as seen for themselves and can unmark it", async
 });
 
 test("an unseen plan sits in the managers' notification bell until they mark it seen", async () => {
-  const created = await call("/api/proposals", "employee", { ...planPayload(), subject: "Livestream cuối năm", date: "2026-12-28", planMembers: JSON.stringify([{ id: "employee" }]) });
+  const created = await call("/api/proposals", "employee", { ...planPayload(), subject: "Livestream cuối năm", date: "2099-12-28", planMembers: JSON.stringify([{ id: "employee" }]) });
+  await call(`/api/proposals/${(await created.clone().json()).proposal.id}/plan-choice`, "employee", { adjustment: "late", date: "2099-12-28", time: "10:00" });
   const { proposal } = await created.json();
   const bell = async (role) => (await (await call("/api/notifications", role)).json()).items.find((item) => item.id === `plan-${proposal.id}`);
   const item = await bell("admin");

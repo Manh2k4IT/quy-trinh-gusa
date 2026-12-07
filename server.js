@@ -1097,8 +1097,33 @@ function planAssignmentOf(proposal, user) {
 }
 
 const isPlanChoiceOpen = (proposal) => getLocalDateKey() <= proposal.date;
-const isPlanMember = (proposal, user) => proposal.type === "schedule-change" && proposal.status === "submitted"
+const isPlanMember = (proposal, user) => proposal.type === "schedule-change" && ["collecting", "submitted"].includes(proposal.status)
   && Array.isArray(proposal.plan?.members) && proposal.plan.members.some((member) => member.id === user.id);
+
+// A new plan waits ("collecting") while its members pick their days. It goes to Admin/CEO/HCNS ("submitted")
+// once every member has picked, or when the picking deadline (end of the plan date) has passed.
+function submitPlanIfReady(proposal) {
+  if (proposal.type !== "schedule-change" || proposal.status !== "collecting") return false;
+  const everyonePicked = proposal.plan.members.every((member) => member.adjustment);
+  if (!everyonePicked && isPlanChoiceOpen(proposal)) return false;
+  proposal.status = "submitted";
+  proposal.submittedAt = new Date().toISOString();
+  proposal.updatedAt = proposal.submittedAt;
+  return true;
+}
+
+function announceSubmittedPlan(proposal) {
+  publishProposalEvent(proposal);
+  sendProposalCreatedPush(proposal).catch((error) => console.error("Plan-submitted push failed:", error.code || "unknown"));
+}
+
+function submitExpiredPlans() {
+  const proposals = getProposals();
+  const submitted = proposals.filter(submitPlanIfReady);
+  if (!submitted.length) return;
+  fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+  submitted.forEach(announceSubmittedPlan);
+}
 
 function servePlanAssignments(req, res) {
   const currentUser = getCurrentUser(req);
@@ -1132,19 +1157,22 @@ async function choosePlanAdjustment(req, res, proposalId) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || time <= workStart || time >= workEnd) return send(res, 400, `Vui lòng chọn giờ trong khoảng ${workStart}–${workEnd}.`);
   Object.assign(member, { adjustment, date, time, chosenAt: new Date().toISOString() });
   proposal.updatedAt = member.chosenAt;
+  const submitted = submitPlanIfReady(proposal);
   fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
-  publishProposalEvent(proposal);
+  if (submitted) announceSubmittedPlan(proposal);
+  else publishProposalEvent(proposal);
   sendJson(res, 200, { assignment: planAssignmentOf(proposal, currentUser) });
 }
 
 function serveProposals(req, res) {
   const currentUser = getCurrentUser(req);
   if (!currentUser || currentUser.status !== "active") return send(res, 403, "Forbidden");
+  submitExpiredPlans();
   const requestUrl = new URL(req.url, `http://${req.headers.host}`);
   const scope = requestUrl.searchParams.get("scope");
   const canViewPaymentReport = canViewAccountingReports(currentUser);
   const proposals = scope === "all"
-    ? isManagementUser(currentUser) ? getProposals().filter((proposal) => currentUser.role !== "hr" || proposal.type !== "payment") : null
+    ? isManagementUser(currentUser) ? getProposals().filter((proposal) => proposal.status !== "collecting" && (currentUser.role !== "hr" || proposal.type !== "payment")) : null
     : scope === "accounting-team"
       ? canViewAccountingReports(currentUser) ? getProposals().filter(isAccountingTeamProposal) : null
     : scope === "payment-report"
@@ -1782,6 +1810,7 @@ function deleteAnnouncement(req, res, id) {
 }
 
 function serveNotifications(req, res) {
+  submitExpiredPlans();
   const currentUser = getCurrentUser(req);
   if (!currentUser || currentUser.status !== "active") return sendJson(res, 200, { items: [] });
   const items = [];
@@ -2119,6 +2148,7 @@ const sendProductionDeliveryReminders = () => {
 };
 sendProductionDeliveryReminders();
 setInterval(sendProductionDeliveryReminders, 5 * 60 * 1000).unref();
+setInterval(() => { try { submitExpiredPlans(); } catch (error) { console.error("Plan auto-submit failed:", error.message); } }, 5 * 60 * 1000).unref();
 
 async function sendZaloApprovedToGroup(proposal) {
   const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
@@ -2395,11 +2425,12 @@ async function createProposal(req, res) {
   if (!allowedTypes.includes(type) || (!/^\d{4}-\d{2}-\d{2}$/.test(date) && !multipleLeave) || (multipleLeave && (!/^\d{4}-\d{2}-\d{2}$/.test(dateFrom) || !/^\d{4}-\d{2}-\d{2}$/.test(dateTo) || dateTo < dateFrom)) || (time && !/^\d{2}:\d{2}$/.test(time)) || !reason || (type === "late" && !hasLateProof) || (type === "payment" && (!validPayment || !validPaymentFile))) return send(res, 400, type === "late" ? "Đề xuất đi trễ cần có ảnh và vị trí xác nhận." : "Vui lòng nhập đầy đủ thông tin đề xuất.");
   const paymentFlow = payload.paymentFlow === "accountant" ? "accountant" : "ceo";
   const proposal = { id: crypto.randomUUID(), userId: getAttendanceUserKey(currentUser), userName: currentUser.name || currentUser.email, type, date, ...(multipleLeave ? { dateFrom, dateTo } : {}), ...(type === "half-day" ? { attendanceType: halfDayPeriod, ...(evidenceFileName ? { evidenceFileName, evidenceFileType: evidenceMime, evidenceFileData } : {}) } : {}), ...(["other", "schedule-change"].includes(type) ? { subject } : {}), ...(plan ? { plan } : {}), ...(type === "payment" ? { paymentFlow, paymentStage: paymentFlow === "accountant" ? "accounting" : "management", category, amount, paymentFileName, paymentFileType, paymentFileData, ...paymentTemplateFields } : {}), time, ...(type === "late" ? { latePhotoData: payload.latePhotoData, latitude: Number(payload.latitude), longitude: Number(payload.longitude) } : {}), reason, status: "pending", createdAt: new Date().toISOString() };
-  // Working-time plans are reports for Admin/CEO/HCNS to note: no one approves them.
-  if (type === "schedule-change") proposal.status = "submitted";
+  // Working-time plans are reports for Admin/CEO/HCNS to note: no one approves them. They reach them only
+  // after the members have picked their days (see submitPlanIfReady).
+  if (type === "schedule-change") proposal.status = "collecting";
   const proposals = getProposals();
   // A double tap or a network retry must not create a second proposal (and a second Zalo message).
-  const duplicate = proposals.find((item) => item.userId === proposal.userId && ["pending", "submitted"].includes(item.status) && item.type === proposal.type
+  const duplicate = proposals.find((item) => item.userId === proposal.userId && ["pending", "submitted", "collecting"].includes(item.status) && item.type === proposal.type
     && item.date === proposal.date && (item.dateTo || "") === (proposal.dateTo || "") && (item.time || "") === (proposal.time || "")
     && item.reason === proposal.reason && (item.subject || "") === (proposal.subject || "") && String(item.amount ?? "") === String(proposal.amount ?? "")
     && Date.now() - Date.parse(item.createdAt) < 2 * 60 * 1000);
@@ -2415,7 +2446,7 @@ async function createProposal(req, res) {
   proposals.unshift(lightProposal);
   fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
   publishProposalEvent(lightProposal);
-  sendProposalCreatedPush(lightProposal).catch((error) => console.error("Proposal-created push failed:", error.code || "unknown"));
+  if (lightProposal.status !== "collecting") sendProposalCreatedPush(lightProposal).catch((error) => console.error("Proposal-created push failed:", error.code || "unknown"));
   if (lightProposal.status === "pending") sendZaloReviewNotification(lightProposal).catch((error) => console.error("Zalo proposal-created notification failed:", error.message));
   sendJson(res, 201, { proposal: attachments.withUrls(lightProposal) });
 }
