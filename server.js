@@ -687,6 +687,16 @@ function serveCurrentUser(req, res) {
   res.end(JSON.stringify({ user: user || null }));
 }
 
+function serveProposalMembers(req, res) {
+  const currentUser = getCurrentUser(req);
+  if (!currentUser || currentUser.status !== "active") return send(res, 403, "Forbidden");
+  const members = [...users.values()]
+    .filter((user) => user.status === "active")
+    .map((user) => ({ id: user.id, name: user.name || user.email }))
+    .sort((a, b) => a.name.localeCompare(b.name, "vi"));
+  sendJson(res, 200, { members });
+}
+
 function serveUsers(req, res) {
   const currentUser = getCurrentUser(req);
   if (!isManagementUser(currentUser)) return send(res, 403, "Forbidden");
@@ -1018,7 +1028,7 @@ async function serveProposalDocument(req, res) {
   const proposal = getProposals().find((item) => item.id === id);
   if (!proposal) return send(res, 404, "Không tìm thấy đề xuất.");
   if (proposal.userId !== getAttendanceUserKey(currentUser) && !isManagementUser(currentUser) && !(currentUser.role === "accountant" && (canViewPaymentProposal(currentUser, proposal) || isAccountingTeamProposal(proposal)))) return send(res, 403, "Forbidden");
-  if (!["late", "early-leave", "half-day", "leave", "unauthorized-leave", "other", "payment"].includes(proposal.type)) return send(res, 400, "Loại đề xuất này chưa hỗ trợ tải đơn.");
+  if (!["late", "early-leave", "half-day", "leave", "unauthorized-leave", "other", "schedule-change", "payment"].includes(proposal.type)) return send(res, 400, "Loại đề xuất này chưa hỗ trợ tải đơn.");
   const saved = { ...proposal, userName: proposal.userName || users.get(proposal.userId)?.name || "Nhân viên" };
   const format = url.searchParams.get("format");
   if (format === "html") {
@@ -1030,6 +1040,27 @@ async function serveProposalDocument(req, res) {
   const filename = `don-${proposal.type}-${proposal.date || "de-xuat"}-${String(proposal.id).replace(/[^a-zA-Z0-9-]/g, "").slice(0, 40)}.pdf`;
   res.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "no-store", "Content-Length": pdf.length });
   res.end(pdf);
+}
+
+// Admin/CEO/HCNS mark a working-time plan as seen (or unseen again); each viewer keeps their own mark.
+async function markProposalSeen(req, res) {
+  const currentUser = getCurrentUser(req);
+  if (!currentUser || currentUser.status !== "active" || !isManagementUser(currentUser)) return send(res, 403, "Forbidden");
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  let payload;
+  try { payload = JSON.parse(body || "{}"); } catch { return send(res, 400, "Dữ liệu không hợp lệ."); }
+  const proposals = getProposals();
+  const proposal = proposals.find((item) => item.id === String(payload.id || ""));
+  if (!proposal) return send(res, 404, "Không tìm thấy kế hoạch.");
+  if (proposal.type !== "schedule-change") return send(res, 400, "Chỉ đánh dấu đã xem cho kế hoạch thay đổi giờ làm.");
+  const viewerKey = getAttendanceUserKey(currentUser);
+  const seenBy = { ...(proposal.seenBy || {}) };
+  if (payload.seen === false) delete seenBy[viewerKey];
+  else seenBy[viewerKey] = { name: currentUser.name || currentUser.email, at: new Date().toISOString() };
+  proposal.seenBy = seenBy;
+  fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+  sendJson(res, 200, { proposal: { id: proposal.id, seenBy, viewerSeen: Boolean(seenBy[viewerKey]) } });
 }
 
 function serveProposals(req, res) {
@@ -1063,6 +1094,7 @@ function serveProposals(req, res) {
       awaitingHr: needsHrReview(proposal),
       viewerCanDecide: canDecideProposal(currentUser, proposal),
       viewerCanForward: canForwardProposalToCeo(currentUser, proposal),
+      viewerSeen: Boolean(proposal.seenBy?.[getAttendanceUserKey(currentUser)]),
     };
   });
   sendJson(res, 200, {
@@ -1092,7 +1124,8 @@ function serveProposalEvents(req, res) {
 function publishProposalEvent(proposal) {
   const payload = `event: proposal\ndata: ${JSON.stringify(proposal)}\n\n`;
   proposalEventClients.forEach((client) => {
-    if (isProposalReviewer({ role: client.role }, proposal)) client.response.write(payload);
+    // Working-time plans are reports: Admin/CEO/HCNS hear about them without having to decide.
+    if (isProposalReviewer({ role: client.role }, proposal) || (proposal.status === "submitted" && isManagementUser({ role: client.role }))) client.response.write(payload);
   });
 }
 
@@ -1243,7 +1276,7 @@ async function sendProposalStatusPush(proposal, { managementApproval = false } =
 
 async function sendProposalCreatedPush(proposal) {
   const reviewerIds = new Set([...users.values()]
-    .filter((user) => user.status === "active" && isProposalReviewer(user, proposal))
+    .filter((user) => user.status === "active" && (isProposalReviewer(user, proposal) || (proposal.status === "submitted" && isManagementUser(user))))
     .map(getAttendanceUserKey));
   const devices = getPushDevices().filter((device) => reviewerIds.has(device.userId));
   if (!devices.length) {
@@ -1267,6 +1300,8 @@ async function sendProposalCreatedPush(proposal) {
     ? "Đề xuất thanh toán đã được CEO/Admin duyệt. Vui lòng xác nhận."
     : isDirectAccountantProposal
       ? `${proposal.userName || "Nhân viên"} vừa gửi đề xuất thanh toán trực tiếp đến Kế toán.`
+    : proposal.type === "schedule-change"
+      ? `${proposal.userName || "Nhân viên"} vừa gửi kế hoạch thay đổi giờ làm${proposal.subject ? `: ${proposal.subject}` : ""}.`
     : isLeaveProposal
       ? `${proposal.userName || "Nhân viên"} vừa gửi đề xuất nghỉ phép.`
     : isUnauthorizedLeaveProposal
@@ -1295,7 +1330,7 @@ async function sendProposalCreatedPush(proposal) {
   console.log(`Proposal-created push processed for ${devices.length} reviewer devices.`);
 }
 
-const proposalTypeLabels = { late: "đi trễ", "early-leave": "về sớm", "half-day": "nghỉ nửa ngày", leave: "nghỉ phép", "unauthorized-leave": "nghỉ không phép", other: "khác", payment: "thanh toán" };
+const proposalTypeLabels = { late: "đi trễ", "early-leave": "về sớm", "half-day": "nghỉ nửa ngày", leave: "nghỉ phép", "unauthorized-leave": "nghỉ không phép", other: "khác", "schedule-change": "kế hoạch thay đổi giờ làm", payment: "thanh toán" };
 // "Other" proposals carry their own name (e.g. "Đi công tác"), which reads better than the generic label.
 function proposalTypeName(proposal, labels) {
   return proposal.type === "other" && proposal.subject ? proposal.subject : labels[proposal.type] || proposal.type || "";
@@ -1695,6 +1730,21 @@ function serveNotifications(req, res) {
     text: `${proposal.userName || "Nhân viên"} gửi đề xuất ${proposalTypeName(proposal, proposalTypeLabels)}.`,
     url: getProposalReviewUrl(proposal).replace("https://quytrinh.gusa.vn", ""),
   }));
+  // Plans this viewer has not marked as seen yet; each disappears once they press "Xác nhận".
+  if (isManagementUser(currentUser)) {
+    const viewerKey = getAttendanceUserKey(currentUser);
+    proposals
+      .filter((proposal) => proposal.type === "schedule-change" && proposal.status === "submitted" && !proposal.seenBy?.[viewerKey])
+      .slice(0, 10)
+      .forEach((proposal) => items.push({
+        id: `plan-${proposal.id}`,
+        time: proposal.createdAt || null,
+        kind: "action",
+        title: "Kế hoạch thay đổi giờ làm mới",
+        text: `${proposal.userName || "Nhân viên"} gửi kế hoạch${proposal.subject ? `: ${proposal.subject}` : ""}.`,
+        url: getProposalReviewUrl(proposal).replace("https://quytrinh.gusa.vn", ""),
+      }));
+  }
   const newApplications = recruitment.newApplicationsFor(currentUser);
   if (newApplications) items.push({ id: "new-applications", kind: "action", count: newApplications, time: recruitment.latestNewApplicationAt(currentUser), title: "Ứng viên mới", text: `${newApplications} hồ sơ ứng tuyển chưa xử lý.`, url: "/recruitment.html?view=applications" });
   productionOrders.pendingFor(currentUser).forEach((order) => items.push({
@@ -1747,6 +1797,8 @@ function getProposalReviewUrl(proposal) {
   const query = new URLSearchParams({ proposalId: proposal.id });
   if (proposal.type === "payment") {
     query.set("type", "payment");
+  } else if (proposal.type === "schedule-change") {
+    query.set("type", "schedule-change");
   } else if (isAccountingTeamProposal(proposal)) {
     query.set("type", "accounting-team");
   }
@@ -1769,7 +1821,7 @@ function getProposalZaloMessage(proposal, { outcome = false, managementApproval 
     return `Đề xuất ${subject} của bạn ${decision}.${reason} Xem trên Gusa: ${url}`;
   }
   const date = proposal.dateFrom && proposal.dateTo ? `${proposal.dateFrom} đến ${proposal.dateTo}` : proposal.date || "";
-  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", payment: "Thanh toán" };
+  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
   const periodLabels = { "half-day-morning": "buổi sáng", "half-day-afternoon": "buổi chiều" };
   const details = [
     `Loại: ${proposalTypeName(proposal, typeLabels)}`,
@@ -1983,7 +2035,7 @@ sendProductionDeliveryReminders();
 setInterval(sendProductionDeliveryReminders, 5 * 60 * 1000).unref();
 
 async function sendZaloApprovedToGroup(proposal) {
-  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", payment: "Thanh toán" };
+  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
   const text = `Đề xuất ${proposalTypeName(proposal, typeLabels)} của ${proposal.userName || "nhân viên"} đã được duyệt.\nXem trên Gusa: ${getProposalReviewUrl(proposal)}`;
   try {
     console.log(`Zalo approved group: sending proposal ${proposal.id} (rss ${Math.round(process.memoryUsage().rss / 1048576)}MB).`);
@@ -2024,7 +2076,7 @@ async function resendProposalZalo(req, res, proposalId) {
 
 // Tells the group where the proposal was posted that it was rejected, with the reason.
 async function sendZaloRejectedToGroup(proposal) {
-  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", payment: "Thanh toán" };
+  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
   const reason = String(proposal.rejectionReason || "").trim().slice(0, 500);
   const text = `Đề xuất ${proposalTypeName(proposal, typeLabels)} của ${proposal.userName || "nhân viên"} đã bị từ chối.${reason ? `\nLý do: ${reason}` : ""}\nXem trên Gusa: ${getProposalReviewUrl(proposal)}`;
   try {
@@ -2168,7 +2220,7 @@ async function createProposal(req, res) {
   let body = "";
   for await (const chunk of req) body += chunk;
   const payload = JSON.parse(body || "{}");
-  const allowedTypes = ["late", "early-leave", "half-day", "leave", "unauthorized-leave", "other", "payment"];
+  const allowedTypes = ["late", "early-leave", "half-day", "leave", "unauthorized-leave", "other", "schedule-change", "payment"];
   const type = String(payload.type || "");
   const signatureData = typeof payload.signatureData === "string" ? payload.signatureData : "";
   const signatureName = typeof payload.signatureName === "string" ? payload.signatureName.trim() : "";
@@ -2185,7 +2237,55 @@ async function createProposal(req, res) {
   const dateTo = String(payload.dateTo || "");
   const time = String(payload.time || "");
   const halfDayPeriod = String(payload.halfDayPeriod || "");
-  const subject = type === "other" ? String(payload.subject || "").trim().slice(0, 150) : "";
+  const subject = ["other", "schedule-change"].includes(type) ? String(payload.subject || "").trim().slice(0, 150) : "";
+  // A department's working-time plan (e.g. a weekly livestream): when and where, plus the members
+  // taking part and, for each, a day they leave early or come in late versus the standard 08:30–17:30.
+  let plan = null;
+  if (type === "schedule-change") {
+    const textOf = (value, max) => String(value ?? "").trim().slice(0, max);
+    const isTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+    const workStart = "08:30";
+    const workEnd = "17:30";
+    let rawMembers = payload.planMembers;
+    if (typeof rawMembers === "string") {
+      try { rawMembers = JSON.parse(rawMembers || "[]"); } catch { rawMembers = null; }
+    }
+    const seenMembers = new Set();
+    const members = Array.isArray(rawMembers) && rawMembers.length <= 100 ? rawMembers.map((item) => {
+      const member = users.get(String(item?.id || ""));
+      if (!member || member.status !== "active" || seenMembers.has(member.id)) return null;
+      seenMembers.add(member.id);
+      return {
+        id: member.id,
+        name: member.name || member.email,
+        adjustment: ["early-leave", "late"].includes(item.adjustment) ? item.adjustment : "",
+        date: textOf(item.date, 10),
+        time: textOf(item.time, 5),
+      };
+    }) : null;
+    plan = {
+      department: textOf(payload.planDepartment, 100),
+      timeFrom: textOf(payload.planTimeFrom, 5),
+      timeTo: textOf(payload.planTimeTo, 5),
+      location: textOf(payload.planLocation, 200),
+      otherStaff: textOf(payload.planOtherStaff, 200),
+      workStart,
+      workEnd,
+      members,
+    };
+    const badMember = members?.find((member) => !member || !member.adjustment || !/^\d{4}-\d{2}-\d{2}$/.test(member.date) || member.date < date || !isTime(member.time) || member.time <= workStart || member.time >= workEnd);
+    const planError = !subject ? "Vui lòng nhập tên kế hoạch (ví dụ: Livestream tuần)."
+      : !/^\d{4}-\d{2}-\d{2}$/.test(date) ? "Vui lòng chọn ngày thực hiện."
+      : !plan.department ? "Vui lòng nhập bộ phận đề xuất."
+      : !isTime(plan.timeFrom) || !isTime(plan.timeTo) || plan.timeTo <= plan.timeFrom ? "Vui lòng nhập khung giờ dự kiến hợp lệ (giờ kết thúc sau giờ bắt đầu)."
+      : !plan.location ? "Vui lòng nhập địa điểm thực hiện."
+      : !members ? "Danh sách thành viên không hợp lệ."
+      : !members.length ? "Vui lòng chọn ít nhất một thành viên tham gia."
+      : badMember === null ? "Có thành viên không hợp lệ hoặc bị chọn trùng."
+      : badMember ? `Vui lòng chọn về sớm/đi trễ, ngày áp dụng (từ ngày thực hiện trở đi) và giờ trong khoảng ${workStart}–${workEnd} cho ${badMember.name}.`
+      : "";
+    if (planError) return send(res, 400, planError);
+  }
   let paymentTemplateFields = {};
   if (type === "payment" && (Object.hasOwn(payload, "paymentItems") || Object.hasOwn(payload, "paymentTemplateVersion"))) {
     try {
@@ -2215,10 +2315,12 @@ async function createProposal(req, res) {
   if (type === "late" && !/^\d{2}:\d{2}$/.test(time)) return send(res, 400, "Vui lòng nhập giờ dự kiến đến công ty.");
   if (!allowedTypes.includes(type) || (!/^\d{4}-\d{2}-\d{2}$/.test(date) && !multipleLeave) || (multipleLeave && (!/^\d{4}-\d{2}-\d{2}$/.test(dateFrom) || !/^\d{4}-\d{2}-\d{2}$/.test(dateTo) || dateTo < dateFrom)) || (time && !/^\d{2}:\d{2}$/.test(time)) || !reason || (type === "late" && !hasLateProof) || (type === "payment" && (!validPayment || !validPaymentFile))) return send(res, 400, type === "late" ? "Đề xuất đi trễ cần có ảnh và vị trí xác nhận." : "Vui lòng nhập đầy đủ thông tin đề xuất.");
   const paymentFlow = payload.paymentFlow === "accountant" ? "accountant" : "ceo";
-  const proposal = { id: crypto.randomUUID(), userId: getAttendanceUserKey(currentUser), userName: currentUser.name || currentUser.email, type, date, ...(multipleLeave ? { dateFrom, dateTo } : {}), ...(type === "half-day" ? { attendanceType: halfDayPeriod, ...(evidenceFileName ? { evidenceFileName, evidenceFileType: evidenceMime, evidenceFileData } : {}) } : {}), ...(type === "other" ? { subject } : {}), ...(type === "payment" ? { paymentFlow, paymentStage: paymentFlow === "accountant" ? "accounting" : "management", category, amount, paymentFileName, paymentFileType, paymentFileData, ...paymentTemplateFields } : {}), time, ...(type === "late" ? { latePhotoData: payload.latePhotoData, latitude: Number(payload.latitude), longitude: Number(payload.longitude) } : {}), reason, status: "pending", createdAt: new Date().toISOString() };
+  const proposal = { id: crypto.randomUUID(), userId: getAttendanceUserKey(currentUser), userName: currentUser.name || currentUser.email, type, date, ...(multipleLeave ? { dateFrom, dateTo } : {}), ...(type === "half-day" ? { attendanceType: halfDayPeriod, ...(evidenceFileName ? { evidenceFileName, evidenceFileType: evidenceMime, evidenceFileData } : {}) } : {}), ...(["other", "schedule-change"].includes(type) ? { subject } : {}), ...(plan ? { plan } : {}), ...(type === "payment" ? { paymentFlow, paymentStage: paymentFlow === "accountant" ? "accounting" : "management", category, amount, paymentFileName, paymentFileType, paymentFileData, ...paymentTemplateFields } : {}), time, ...(type === "late" ? { latePhotoData: payload.latePhotoData, latitude: Number(payload.latitude), longitude: Number(payload.longitude) } : {}), reason, status: "pending", createdAt: new Date().toISOString() };
+  // Working-time plans are reports for Admin/CEO/HCNS to note: no one approves them.
+  if (type === "schedule-change") proposal.status = "submitted";
   const proposals = getProposals();
   // A double tap or a network retry must not create a second proposal (and a second Zalo message).
-  const duplicate = proposals.find((item) => item.userId === proposal.userId && item.status === "pending" && item.type === proposal.type
+  const duplicate = proposals.find((item) => item.userId === proposal.userId && ["pending", "submitted"].includes(item.status) && item.type === proposal.type
     && item.date === proposal.date && (item.dateTo || "") === (proposal.dateTo || "") && (item.time || "") === (proposal.time || "")
     && item.reason === proposal.reason && (item.subject || "") === (proposal.subject || "") && String(item.amount ?? "") === String(proposal.amount ?? "")
     && Date.now() - Date.parse(item.createdAt) < 2 * 60 * 1000);
@@ -2235,7 +2337,7 @@ async function createProposal(req, res) {
   fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
   publishProposalEvent(lightProposal);
   sendProposalCreatedPush(lightProposal).catch((error) => console.error("Proposal-created push failed:", error.code || "unknown"));
-  sendZaloReviewNotification(lightProposal).catch((error) => console.error("Zalo proposal-created notification failed:", error.message));
+  if (lightProposal.status === "pending") sendZaloReviewNotification(lightProposal).catch((error) => console.error("Zalo proposal-created notification failed:", error.message));
   sendJson(res, 201, { proposal: attachments.withUrls(lightProposal) });
 }
 
@@ -2765,6 +2867,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && /^\/api\/proposals\/[^/]+\/attachment\/(?:payment|late|evidence)(?:\?|$)/.test(req.url)) return await serveProposalAttachment(req, res);
     if (req.method === "POST" && req.url === "/api/proposals") return await createProposal(req, res);
     if (req.method === "POST" && req.url === "/api/proposals/status") return await updateProposalStatus(req, res);
+    if (req.method === "POST" && req.url === "/api/proposals/seen") return await markProposalSeen(req, res);
     if (req.method === "POST" && req.url.startsWith("/api/proposals/") && req.url.endsWith("/zalo-resend")) {
       return await resendProposalZalo(req, res, decodeURIComponent(req.url.slice("/api/proposals/".length, -"/zalo-resend".length)));
     }
@@ -2779,6 +2882,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/api/payment-template/download") return downloadPaymentTemplate(req, res);
     if (req.method === "GET" && req.url === "/api/payment-template") return servePaymentTemplate(req, res);
     if (req.method === "POST" && req.url === "/api/payment-template") return await updatePaymentTemplate(req, res);
+    if (req.method === "GET" && req.url === "/api/proposal-members") return serveProposalMembers(req, res);
     if (req.url === "/api/users") return serveUsers(req, res);
     if (req.method === "DELETE" && req.url.startsWith("/api/users/")) {
       return await deleteUser(req, res, decodeURIComponent(req.url.slice("/api/users/".length)));

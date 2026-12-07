@@ -17,6 +17,7 @@ const subjectField = form.querySelector('[data-proposal-subject]');
 const subjectInput = form.querySelector('[name="subject"]');
 // Types that can span one day or several consecutive days.
 const multiDayTypes = ['leave', 'unauthorized-leave', 'other'];
+const planField = form.querySelector('[data-proposal-plan]');
 const halfDayPeriodField = document.createElement('fieldset');
 halfDayPeriodField.className = 'proposal-half-day-period';
 halfDayPeriodField.dataset.halfDayPeriod = '';
@@ -75,23 +76,30 @@ function isProposalExpired(proposal) {
 function updateDurationFields() {
   const isLeave = multiDayTypes.includes(typeInput.value);
   const isOther = typeInput.value === 'other';
+  const isPlan = typeInput.value === 'schedule-change';
   const isHalfDay = typeInput.value === 'half-day';
   const isMultiple = form.querySelector('input[name="duration"]:checked')?.value === 'multiple';
-  const dateLabels = { late: 'Ngày áp dụng đi trễ', 'early-leave': 'Ngày áp dụng về sớm', 'half-day': 'Ngày làm 1/2 ngày', leave: 'Ngày nghỉ', 'unauthorized-leave': 'Ngày nghỉ', other: 'Ngày áp dụng' };
+  const dateLabels = { late: 'Ngày áp dụng đi trễ', 'early-leave': 'Ngày áp dụng về sớm', 'half-day': 'Ngày làm 1/2 ngày', leave: 'Ngày nghỉ', 'unauthorized-leave': 'Ngày nghỉ', other: 'Ngày áp dụng', 'schedule-change': 'Ngày thực hiện' };
   singleDateField.firstChild.textContent = dateLabels[typeInput.value] || 'Ngày áp dụng';
   durationChoice.hidden = !isLeave;
   durationChoice.querySelector('legend').textContent = isOther ? 'Thời gian áp dụng' : 'Thời gian nghỉ';
   const [singleChoice, multipleChoice] = durationChoice.querySelectorAll('label');
   singleChoice.lastChild.textContent = isOther ? ' 1 ngày' : ' Nghỉ 1 ngày';
   multipleChoice.lastChild.textContent = isOther ? ' Nhiều ngày' : ' Nghỉ nhiều ngày';
-  subjectField.hidden = !isOther;
-  subjectInput.required = isOther;
+  subjectField.hidden = !isOther && !isPlan;
+  subjectInput.required = isOther || isPlan;
+  subjectField.firstChild.textContent = isPlan ? 'Tên kế hoạch' : 'Tên đề xuất';
+  subjectInput.placeholder = isPlan ? 'VD: Livestream tuần' : 'VD: Đi công tác Hà Nội';
+  planField.hidden = !isPlan;
+  planField.querySelectorAll('[data-plan-required]').forEach((input) => { input.required = isPlan; });
+  planField.querySelectorAll('[data-member-field]').forEach((input) => { input.required = isPlan; });
+  if (isPlan) loadPlanMemberOptions();
   dateRange.hidden = !isLeave || !isMultiple;
   singleDateField.hidden = isLeave && isMultiple;
   dateInput.required = !isLeave || !isMultiple;
   dateFromInput.required = isLeave && isMultiple;
   dateToInput.required = isLeave && isMultiple;
-  timeField.hidden = isLeave || isHalfDay;
+  timeField.hidden = isLeave || isHalfDay || isPlan;
   timeField.firstChild.textContent = typeInput.value === 'early-leave' ? 'Giờ dự kiến về sớm' : 'Giờ dự kiến đến công ty';
   timeInput.required = typeInput.value === 'late';
   halfDayPeriodField.hidden = !isHalfDay;
@@ -146,8 +154,9 @@ const typeLabels = {
   leave: 'Đề xuất nghỉ phép',
   'unauthorized-leave': 'Đề xuất nghỉ không phép',
   other: 'Đề xuất khác',
+  'schedule-change': 'Kế hoạch thay đổi giờ làm',
 };
-const proposalStatusLabels = { pending: 'Đang chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', canceled: 'Đã hủy' };
+const proposalStatusLabels = { submitted: 'Đã gửi báo cáo', pending: 'Đang chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', canceled: 'Đã hủy' };
 const attendancePeriodLabels = { 'half-day-morning': 'Nửa buổi sáng', 'half-day-afternoon': 'Nửa buổi chiều' };
 
 function renderProposals(proposals) {
@@ -197,7 +206,17 @@ form.addEventListener('submit', async (event) => {
     payload.latitude = lateLocation.latitude;
     payload.longitude = lateLocation.longitude;
   }
-  if (payload.type !== 'other') delete payload.subject;
+  if (!['other', 'schedule-change'].includes(payload.type)) delete payload.subject;
+  if (payload.type !== 'schedule-change') Object.keys(payload).filter((key) => key.startsWith('plan')).forEach((key) => delete payload[key]);
+  else {
+    delete payload.time;
+    syncPlanMembers();
+    payload.planMembers = planMembersInput.value;
+    if (payload.planMembers === '[]') {
+      status.textContent = 'Vui lòng chọn ít nhất một thành viên tham gia.';
+      return;
+    }
+  }
   if (multiDayTypes.includes(payload.type) && payload.duration === 'multiple') {
     payload.date = payload.dateFrom;
   } else {
@@ -314,6 +333,85 @@ function closeModal() {
 
 typeInput.addEventListener('change', updateDurationFields);
 form.querySelectorAll('input[name="duration"]').forEach((input) => input.addEventListener('change', updateDurationFields));
+// Plan members: pick who takes part, then a leave-early or come-late time for each, against 08:30–17:30.
+const planMemberList = planField.querySelector('[data-plan-member-list]');
+const planMemberAdd = planField.querySelector('[data-plan-member-add]');
+const planMembersInput = form.elements.planMembers;
+const planDefaultTimes = { 'early-leave': '16:00', late: '10:00' };
+let planMemberOptions = null;
+async function loadPlanMemberOptions() {
+  if (planMemberOptions) return;
+  planMemberOptions = [];
+  try {
+    const response = await fetch('/api/proposal-members', { credentials: 'same-origin' });
+    if (!response.ok) throw new Error();
+    planMemberOptions = (await response.json()).members || [];
+  } catch {
+    planMemberOptions = null;
+  }
+  refreshPlanMemberAdd();
+}
+function refreshPlanMemberAdd() {
+  const chosen = new Set([...planMemberList.children].map((row) => row.dataset.memberId));
+  planMemberAdd.innerHTML = `<option value="">${planMemberOptions ? '— Chọn thành viên —' : 'Không tải được danh sách thành viên'}</option>${(planMemberOptions || [])
+    .filter((member) => !chosen.has(member.id))
+    .map((member) => `<option value="${escapeHtml(member.id)}">${escapeHtml(member.name)}</option>`).join('')}`;
+}
+function syncPlanMembers() {
+  planMembersInput.value = JSON.stringify([...planMemberList.children].map((row) => ({
+    id: row.dataset.memberId,
+    name: row.dataset.memberName,
+    adjustment: row.querySelector('[data-member-field="adjustment"]').value,
+    date: row.querySelector('[data-member-field="date"]').value,
+    time: row.querySelector('[data-member-field="time"]').value,
+  })));
+}
+function addPlanMember(member) {
+  const row = document.createElement('div');
+  row.className = 'proposal-plan-member';
+  row.dataset.memberId = member.id;
+  row.dataset.memberName = member.name;
+  row.innerHTML = `<div class="proposal-plan-member-head"><strong>${escapeHtml(member.name)}</strong><button class="proposal-plan-member-remove" type="button" data-member-remove>Bỏ</button></div>
+    <div class="proposal-plan-member-fields">
+      <label>Đề xuất<select data-member-field="adjustment"><option value="early-leave">Về sớm</option><option value="late">Đi trễ</option></select></label>
+      <label>Ngày áp dụng<input type="date" data-member-field="date" required /></label>
+      <label><span data-member-time-label>Về từ lúc</span><input type="time" data-member-field="time" min="08:31" max="17:29" required /></label>
+    </div>`;
+  row.querySelector('[data-member-field="date"]').value = form.elements.date.value;
+  row.querySelector('[data-member-field="time"]').value = planDefaultTimes['early-leave'];
+  planMemberList.append(row);
+  refreshPlanMemberAdd();
+  syncPlanMembers();
+  window.syncProposalDocument?.();
+}
+planMemberAdd.addEventListener('change', () => {
+  const member = (planMemberOptions || []).find((item) => item.id === planMemberAdd.value);
+  if (member) addPlanMember(member);
+});
+planMemberList.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-member-remove]');
+  if (!button) return;
+  button.closest('.proposal-plan-member').remove();
+  refreshPlanMemberAdd();
+  syncPlanMembers();
+  window.syncProposalDocument?.();
+});
+// Runs before the form-level preview listener, so the preview sees the updated list.
+planMemberList.addEventListener('input', syncPlanMembers);
+planMemberList.addEventListener('change', (event) => {
+  if (!event.target.matches('[data-member-field="adjustment"]')) return syncPlanMembers();
+  const row = event.target.closest('.proposal-plan-member');
+  const timeInput = row.querySelector('[data-member-field="time"]');
+  const previous = event.target.value === 'late' ? 'early-leave' : 'late';
+  if (!timeInput.value || timeInput.value === planDefaultTimes[previous]) timeInput.value = planDefaultTimes[event.target.value];
+  row.querySelector('[data-member-time-label]').textContent = event.target.value === 'late' ? 'Vào làm từ lúc' : 'Về từ lúc';
+  syncPlanMembers();
+  window.syncProposalDocument?.();
+});
+form.addEventListener('reset', () => {
+  planMemberList.replaceChildren();
+  setTimeout(refreshPlanMemberAdd);
+});
 
 latePhotoInput.addEventListener('change', () => {
   const file = latePhotoInput.files?.[0];

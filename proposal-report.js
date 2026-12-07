@@ -25,6 +25,23 @@ let displayedProposalId = requestedProposalId;
 const isPaymentReport = proposalUrl.get('type') === 'payment';
 // Leave and working-time proposals of the accounting staff, reviewed by the chief accountant.
 const isAccountingTeamReport = proposalUrl.get('type') === 'accounting-team';
+// Working-time plans only (e.g. a weekly livestream with members leaving early or coming late).
+const isScheduleReport = proposalUrl.get('type') === 'schedule-change';
+if (isScheduleReport) {
+  document.title = 'Báo cáo kế hoạch thay đổi giờ làm - Quy Trình';
+  document.querySelector('.breadcrumbs strong').textContent = 'Báo cáo kế hoạch thay đổi giờ làm';
+  document.querySelector('.profile-page-heading h1').textContent = 'Báo cáo kế hoạch thay đổi giờ làm';
+  document.querySelector('.profile-page-heading p').textContent = 'Theo dõi kế hoạch thay đổi giờ làm của các bộ phận, gồm thành viên được về sớm hoặc đi trễ.';
+  document.querySelector('.report-tabs')?.setAttribute('hidden', '');
+  // Plans are only reported, never approved: no approval counts or status filter.
+  document.querySelectorAll('.report-summary .is-payment, .report-summary .is-rejected, [data-proposal-status-filter]').forEach((element) => element.setAttribute('hidden', ''));
+  for (const [selector, text] of [['.report-summary article:first-child span', 'Tổng kế hoạch'], ['.report-summary .is-pending span', 'Chưa xem'], ['.report-summary .is-approved span', 'Đã xem']]) {
+    const label = document.querySelector(selector);
+    if (label) label.textContent = text;
+  }
+}
+// Plans live in their own report only; the personnel report keeps the proposals that need a decision.
+const matchesReportType = (proposal) => (isPaymentReport ? proposal.type === 'payment' : isScheduleReport ? proposal.type === 'schedule-change' : proposal.type !== 'payment' && proposal.type !== 'schedule-change');
 if (isAccountingTeamReport) {
   document.title = 'Báo cáo nghỉ phép phòng kế toán - Quy Trình';
   document.querySelector('.breadcrumbs strong').textContent = 'Báo cáo nghỉ phép phòng kế toán';
@@ -75,6 +92,28 @@ paymentFlowTabs.innerHTML = '<button type="button" class="is-active" data-paymen
 paymentFlowTabs.hidden = true;
 document.querySelector('.report-toolbar')?.prepend(paymentFlowTabs);
 let selectedPaymentFlow = 'ceo';
+// Plan report: all plans, the ones this viewer has not marked as seen yet, and the seen ones (picked from the summary cards).
+let seenFilter = 'all';
+async function markSeen(button) {
+  const seen = button.dataset.seenValue === 'true';
+  button.disabled = true;
+  actionFeedback.hidden = true;
+  try {
+    const response = await fetch('/api/proposals/seen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: button.dataset.markSeen, seen }) });
+    if (!response.ok) throw new Error((await response.text()).trim() || 'Không thể đánh dấu kế hoạch.');
+    const result = await response.json();
+    const proposal = proposals.find((item) => item.id === result.proposal.id);
+    if (proposal) Object.assign(proposal, result.proposal);
+    renderSummary();
+    render();
+    window.refreshNotifications?.();
+  } catch (error) {
+    button.disabled = false;
+    actionFeedback.textContent = error.message;
+    actionFeedback.classList.add('is-error');
+    actionFeedback.hidden = false;
+  }
+}
 const actionFeedback = document.createElement('p');
 actionFeedback.className = 'report-action-feedback';
 actionFeedback.setAttribute('role', 'status');
@@ -117,7 +156,9 @@ summaryCards.forEach(([card, status]) => {
     displayedProposalId = '';
     dayFilter.value = '';
     updateAllDaysButton();
-    filter.value = status;
+    filter.value = isScheduleReport ? 'all' : status;
+    seenFilter = status === 'pending' ? 'unseen' : status === 'approved' ? 'seen' : 'all';
+    summaryCards.forEach(([item]) => item?.classList.toggle('is-selected', isScheduleReport && item === card));
     currentPage = 1;
     render();
     document.querySelector('.report-list')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -134,8 +175,8 @@ const accountantRejectModal = document.querySelector('[data-accountant-reject-mo
 const accountantRejectForm = document.querySelector('[data-accountant-reject-form]');
 const accountantRejectReason = document.querySelector('[data-accountant-reject-reason]');
 const accountantRejectError = document.querySelector('[data-accountant-reject-error]');
-const labels = { late: 'Đề xuất đi trễ', 'early-leave': 'Đề xuất về sớm', 'half-day': 'Đề xuất làm 1/2 ngày', leave: 'Đề xuất nghỉ phép', 'unauthorized-leave': 'Đề xuất nghỉ không phép', other: 'Đề xuất khác', payment: 'Đề xuất thanh toán' };
-const statusLabels = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', canceled: 'Đã hủy bởi nhân viên' };
+const labels = { late: 'Đề xuất đi trễ', 'early-leave': 'Đề xuất về sớm', 'half-day': 'Đề xuất làm 1/2 ngày', leave: 'Đề xuất nghỉ phép', 'unauthorized-leave': 'Đề xuất nghỉ không phép', other: 'Đề xuất khác', 'schedule-change': 'Kế hoạch thay đổi giờ làm', payment: 'Đề xuất thanh toán' };
+const statusLabels = { submitted: 'Đã gửi báo cáo', pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối', canceled: 'Đã hủy bởi nhân viên' };
 const detailModal = document.querySelector('[data-report-detail-modal]');
 const detailAvatar = document.querySelector('[data-detail-avatar]');
 const detailType = document.querySelector('[data-detail-type]');
@@ -310,7 +351,7 @@ function openProposalDetail(proposalId) {
   if (!proposal) return;
   window.markNotificationSeen?.(`review-${proposalId}`);
 
-  detailType.textContent = proposal.type === 'other' && proposal.subject ? `Đề xuất: ${proposal.subject}` : labels[proposal.type] || 'Đề xuất khác';
+  detailType.textContent = proposal.type === 'other' && proposal.subject ? `Đề xuất: ${proposal.subject}` : proposal.type === 'schedule-change' && proposal.subject ? `Kế hoạch: ${proposal.subject}` : labels[proposal.type] || 'Đề xuất khác';
   detailName.textContent = proposal.userName || 'Nhân viên';
   detailEmail.textContent = proposal.userEmail || '';
   detailAvatar.replaceChildren();
@@ -337,6 +378,17 @@ function openProposalDetail(proposalId) {
   if (proposal.subject) appendDetailField('Nội dung đề xuất', proposal.subject);
   appendDetailField(proposal.type === 'payment' ? 'Ngày đề xuất' : 'Ngày áp dụng', dateText(proposal));
   appendDetailField('Giờ đề xuất', proposal.time);
+  if (proposal.plan) {
+    const plan = proposal.plan;
+    appendDetailField('Bộ phận', plan.department);
+    appendDetailField('Khung giờ dự kiến', plan.timeFrom && plan.timeTo ? `${plan.timeFrom} – ${plan.timeTo}` : '');
+    appendDetailField('Địa điểm', plan.location);
+    appendDetailField('Bộ phận khác', plan.otherStaff);
+    const formatDay = (value) => (/^d{4}-d{2}-d{2}$/.test(value || '') ? value.split('-').reverse().join('/') : value || '');
+    (plan.members || []).forEach((member) => appendDetailField(member.name, member.adjustment === 'late'
+      ? `Đi trễ – vào làm từ ${member.time} ngày ${formatDay(member.date)}`
+      : `Về sớm – về từ ${member.time} ngày ${formatDay(member.date)}`));
+  }
   appendDetailField('Thời điểm gửi', proposal.createdAt ? new Date(proposal.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '');
   if (proposal.category) appendDetailField('Hạng mục', proposal.category);
   if (proposal.amount) appendDetailField('Số tiền', `${Number(proposal.amount).toLocaleString('vi-VN')} VNĐ`);
@@ -392,12 +444,13 @@ function render() {
   const query = normalizeSearchText(search.value.trim());
   const visible = proposals.filter((proposal) => {
     const matchesDay = !dayFilter.value || proposalDayKey(proposal) === dayFilter.value;
-    const matchesType = isPaymentReport ? proposal.type === 'payment' : proposal.type !== 'payment';
+    const matchesType = matchesReportType(proposal);
     const matchesProposal = !displayedProposalId || proposal.id === displayedProposalId;
     const matchesPaymentFlow = !isPaymentReport || (proposal.paymentFlow || 'ceo') === selectedPaymentFlow;
     const matchesStatus = filter.value === 'all' || proposal.status === filter.value;
     const matchesSearch = !query || normalizeSearchText(proposal.userName).includes(query);
-    return matchesDay && matchesType && matchesProposal && matchesPaymentFlow && matchesStatus && matchesSearch;
+    const matchesSeen = !isScheduleReport || seenFilter === 'all' || (seenFilter === 'seen') === Boolean(proposal.viewerSeen);
+    return matchesDay && matchesType && matchesProposal && matchesPaymentFlow && matchesStatus && matchesSearch && matchesSeen;
   }).sort((first, second) => new Date(second.createdAt || second.date) - new Date(first.createdAt || first.date));
   const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
   currentPage = Math.min(currentPage, totalPages);
@@ -406,17 +459,21 @@ function render() {
     const isPayment = proposal.type === 'payment';
     const typeLabel = proposal.type === 'other' && proposal.subject
       ? `Đề xuất: ${proposal.subject}`
+      : proposal.type === 'schedule-change' && proposal.subject ? `Kế hoạch: ${proposal.subject}`
       : labels[proposal.type] || 'Đề xuất khác';
     const paymentFlow = proposal.paymentFlow || 'ceo';
     const paymentStage = proposal.paymentStage || (paymentFlow === 'accountant' ? 'accounting' : 'management');
-    const statusLabel = isPayment && proposal.status === 'approved'
+    const isPlan = proposal.type === 'schedule-change';
+    // Plans show the viewer's own seen mark instead of an approval status.
+    const displayStatus = isPlan ? (proposal.viewerSeen ? 'approved' : 'pending') : proposal.status;
+    const statusLabel = isPlan ? (proposal.viewerSeen ? 'Đã xem' : 'Chưa xem') : isPayment && proposal.status === 'approved'
       ? 'Đã xác nhận'
       : isPayment && proposal.status === 'pending' && paymentStage === 'accounting'
         ? 'Chờ kế toán xác nhận'
         : statusLabels[proposal.status] || proposal.status;
-    const statusIcon = proposal.status === 'approved'
+    const statusIcon = displayStatus === 'approved'
       ? 'm8 12 3 3 5-6'
-      : proposal.status === 'rejected'
+      : displayStatus === 'rejected'
         ? 'M8.5 8.5l7 7M15.5 8.5l-7 7'
         : proposal.status === 'canceled'
           ? 'M8 12h8'
@@ -426,11 +483,16 @@ function render() {
     const canApprove = canReview && proposal.status === 'pending' && proposal.viewerCanDecide === true;
     const forwardAction = proposal.viewerCanForward ? `<button class="report-forward-button" type="button" data-forward-ceo="${escapeHtml(proposal.id)}"><span aria-hidden="true">↗</span> Chuyển đến CEO</button>` : '';
     const canConfirm = canReview && viewerRole === 'accountant' && isPayment && proposal.status === 'pending' && paymentStage === 'accounting';
-    const decisionActions = canConfirm
+    const seenAction = isPlan && canManage
+      ? proposal.viewerSeen
+        ? `<div class="report-decision"><button class="report-seen-button" type="button" disabled><span aria-hidden="true">✓</span> Đã xem</button></div>`
+        : `<div class="report-decision"><button class="report-approve-button" type="button" data-mark-seen="${escapeHtml(proposal.id)}" data-seen-value="true"><span aria-hidden="true">✓</span> Xác nhận</button></div>`
+      : '';
+    const decisionActions = seenAction || (canConfirm
         ? `<div class="report-decision"><button class="report-approve-button" type="button" data-confirm="${escapeHtml(proposal.id)}"><span aria-hidden="true">✓</span> Xác nhận</button>${paymentFlow === 'accountant' ? `<button class="report-reject-button" type="button" data-accountant-reject="${escapeHtml(proposal.id)}"><span aria-hidden="true">×</span> Từ chối</button>` : ''}</div>`
       : canApprove
           ? `<div class="report-decision"><button class="report-approve-button" type="button" data-approve="${escapeHtml(proposal.id)}"><span aria-hidden="true">✓</span> Duyệt</button><button class="report-reject-button" type="button" data-reject="${escapeHtml(proposal.id)}"><span aria-hidden="true">×</span> Từ chối</button>${forwardAction}</div>`
-        : '';
+        : '');
     const zaloResend = canManage && ['pending', 'approved'].includes(proposal.status)
         ? `<button class="report-secondary-button" type="button" data-zalo-resend="${escapeHtml(proposal.id)}"><span aria-hidden="true">↻</span> Gửi lại Zalo</button>`
       : '';
@@ -452,15 +514,20 @@ function render() {
     const location = proposal.latitude
         ? `<section class="report-media-card"><span class="report-media-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>Vị trí đã chia sẻ</span><div class="report-media-body"><span class="report-media-location-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><a class="report-media-action report-location" href="https://www.google.com/maps?q=${encodeURIComponent(proposal.latitude)},${encodeURIComponent(proposal.longitude)}" target="_blank" rel="noopener">Xem bản đồ</a></div></section>`
         : '';
-    const mediaItems = [attachment, proof, location].filter(Boolean).join('');
+    // A plan shows a small picture of its document; clicking it opens the full plan.
+    const planUrl = `/api/proposals/${encodeURIComponent(proposal.id)}/document?format=html`;
+    const planPreview = isPlan
+        ? `<section class="report-media-card report-plan-preview"><span class="report-media-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Bản kế hoạch</span><a class="report-plan-thumb" href="${escapeHtml(planUrl)}" target="_blank" rel="noopener" aria-label="Mở bản kế hoạch"><iframe src="${escapeHtml(planUrl)}" title="Bản kế hoạch" loading="lazy" tabindex="-1" scrolling="no"></iframe></a></section>`
+        : '';
+    const mediaItems = [planPreview, attachment, proof, location].filter(Boolean).join('');
     const media = mediaItems ? `<div class="report-media-list">${mediaItems}</div>` : '';
     const deleteAction = canManage
         ? `<button class="report-delete-button" type="button" data-delete-proposal="${proposalId}" aria-label="Xóa đề xuất của ${userName}" title="Xóa đề xuất">×</button>`
       : '';
-    return `<article class="report-item ${isPayment ? 'is-payment' : 'is-general'}" data-proposal-id="${proposalId}">
+    return `<article class="report-item ${isPayment ? 'is-payment' : 'is-general'}${isPlan ? ' has-plan-preview' : ''}" data-proposal-id="${proposalId}">
         <aside class="report-card-aside">
-          <div class="report-status-art is-${escapeHtml(proposal.status)}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="${statusIcon}"/></svg></div>
-          <div class="report-card-state"><span>TRẠNG THÁI</span><strong class="report-status is-${escapeHtml(proposal.status)}">${escapeHtml(statusLabel)}</strong></div>
+          <div class="report-status-art is-${escapeHtml(displayStatus)}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="${statusIcon}"/></svg></div>
+          <div class="report-card-state"><span>TRẠNG THÁI</span><strong class="report-status is-${escapeHtml(displayStatus)}">${escapeHtml(statusLabel)}</strong></div>
         </aside>
         <div class="report-card-content">
           <header class="report-card-header">
@@ -538,13 +605,13 @@ function renderPagination(totalPages, totalItems) {
 
 function renderSummary() {
   const reportProposals = proposals.filter((proposal) => {
-    const matchesType = isPaymentReport ? proposal.type === 'payment' : proposal.type !== 'payment';
+    const matchesType = matchesReportType(proposal);
     const matchesPaymentFlow = !isPaymentReport || (proposal.paymentFlow || 'ceo') === selectedPaymentFlow;
     return matchesType && matchesPaymentFlow;
   });
   summaryTotal.textContent = reportProposals.length;
-  summaryPending.textContent = reportProposals.filter((proposal) => proposal.status === 'pending').length;
-  summaryApproved.textContent = reportProposals.filter((proposal) => proposal.status === 'approved').length;
+  summaryPending.textContent = reportProposals.filter((proposal) => (isScheduleReport ? !proposal.viewerSeen : proposal.status === 'pending')).length;
+  summaryApproved.textContent = reportProposals.filter((proposal) => (isScheduleReport ? proposal.viewerSeen : proposal.status === 'approved')).length;
   summaryRejected.textContent = reportProposals.filter((proposal) => proposal.status === 'rejected').length;
 }
 
@@ -695,6 +762,11 @@ async function resendZalo(button) {
 }
 
 list.addEventListener('click', (event) => {
+  const seenButton = event.target.closest('[data-mark-seen]');
+  if (seenButton) {
+    markSeen(seenButton);
+    return;
+  }
   const deleteButton = event.target.closest('[data-delete-proposal]');
   if (deleteButton) {
     deleteProposal(deleteButton);

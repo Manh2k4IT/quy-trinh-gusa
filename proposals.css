@@ -126,6 +126,21 @@
 .is-leave { background: linear-gradient(110deg, #62d8d2, #1b79bf 60%, #174a9e); }
 .is-unpaid { background: linear-gradient(110deg, #5ed4dc, #286bc2 60%, #323b9d); }
 .is-other { background: linear-gradient(110deg, #5fd3c4, #1f7fb0 60%, #1d4f8f); }
+.is-schedule { background: linear-gradient(110deg, #f6b25c, #d9772b 58%, #a8461a); }
+.proposal-plan { display: grid; gap: .75rem; margin: 0; border: 1px solid #d6dfeb; border-radius: 9px; padding: .8rem; }
+.proposal-plan legend { padding: 0 .3rem; color: #34445a; font-size: .78rem; font-weight: 700; }
+.proposal-plan-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.proposal-plan[hidden] { display: none; }
+.proposal-plan-members { display: grid; gap: .6rem; }
+.proposal-plan-subtitle { display: grid; gap: .15rem; color: #34445a; font-size: .74rem; font-weight: 700; }
+.proposal-plan-subtitle small { color: #6b7a90; font-weight: 500; }
+.proposal-plan-member-list { display: grid; gap: .55rem; }
+.proposal-plan-member { display: grid; gap: .5rem; border: 1px solid #e1e7f0; border-radius: 9px; padding: .6rem .7rem; background: #f8fafd; }
+.proposal-plan-member-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .8rem; }
+.proposal-plan-member-remove { border: 0; border-radius: 6px; padding: .15rem .5rem; color: #b42318; background: transparent; font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer; }
+.proposal-plan-member-remove:hover { background: #fdecea; }
+.proposal-plan-member-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+@media (max-width: 600px) { .proposal-plan-member-fields { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .proposal-content { padding: 1.2rem 1rem 2rem; } .proposal-grid { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .proposal-hero { display: flex; min-height: 0; flex-direction: column; align-items: stretch; gap: .7rem; padding: 4.2rem 1rem 1rem; } .proposal-ribbon { max-width: calc(100% - .5rem); padding-left: .8rem; padding-right: 1.7rem; font-size: .98rem; } .proposal-note { width: 100%; font-size: .68rem; } .proposal-card-actions { position: relative; top: auto; right: auto; bottom: auto; width: 100%; margin-top: 0; transform: none; } .proposal-cta { flex: 1; min-width: 0; min-height: 42px; font-size: .82rem; } }
 @media (max-width: 600px) {

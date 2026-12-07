@@ -10,6 +10,7 @@ const categories = {
   'early-leave': { title: 'Về sớm', description: 'Xin kết thúc ca làm sớm và ghi rõ thời gian dự kiến.', icon: '<path d="M14 5h5v14h-5M4 12h11m-4-4 4 4-4 4"/>' },
   'half-day': { title: 'Làm nửa ngày', description: 'Chọn làm buổi sáng hoặc buổi chiều trong ngày.', icon: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 8h5M12 12h7M12 16h5"/>' },
   leave: { title: 'Nghỉ phép', description: 'Đăng ký nghỉ một ngày hoặc nhiều ngày liên tiếp.', icon: '<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 3v6m8-6v6M4 11h16m-12 4 2 2 4-4"/>' },
+  'schedule-change': { title: 'Kế hoạch thay đổi giờ làm', description: 'Đăng ký kế hoạch như livestream tuần: khung giờ, nhân sự và số người về sớm.', icon: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1.5"/>' },
   other: { title: 'Đề xuất khác', description: 'Đi công tác, làm việc ngoài văn phòng hoặc các đề xuất khác.', icon: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>' },
   'unauthorized-leave': { title: 'Nghỉ không phép', description: 'Giải trình lý do khi không thể đăng ký nghỉ phép.', icon: '<path d="m12 3 10 17H2L12 3Zm0 6v4m0 3v1"/>' },
 };
@@ -142,6 +143,11 @@ async function loadDocumentEmployee() {
 }
 loadDocumentEmployee();
 window.syncProposalDocument();
+// Deep link from the proposal choice page, e.g. proposals.html?type=schedule-change opens that form.
+const requestedProposalType = new URLSearchParams(location.search).get('type');
+if (requestedProposalType && categories[requestedProposalType]) {
+  document.querySelector(`.proposal-new-button[data-open-proposal="${requestedProposalType}"]`)?.click();
+}
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !modal.hidden && locationPermissionModal.hidden) closeModal();
 });

@@ -420,7 +420,7 @@ function initializeSharedProposalNotifications() {
   let knownIds = new Set(JSON.parse(localStorage.getItem('gusa-proposal-notification-ids') || '[]'));
   let hasLoadedOnce = false;
   let notificationTimer;
-  const formatProposal = (proposal) => `${proposal.userName || 'Nhân viên'} vừa gửi ${proposal.type === 'payment' ? `đề xuất thanh toán (${proposal.paymentFlow === 'accountant' ? 'Kế toán' : 'CEO'})` : 'đề xuất nghỉ phép và giờ làm'}.`;
+  const formatProposal = (proposal) => proposal.type === 'schedule-change' ? `${proposal.userName || 'Nhân viên'} vừa gửi kế hoạch thay đổi giờ làm${proposal.subject ? `: ${proposal.subject}` : ''}.` : `${proposal.userName || 'Nhân viên'} vừa gửi ${proposal.type === 'payment' ? `đề xuất thanh toán (${proposal.paymentFlow === 'accountant' ? 'Kế toán' : 'CEO'})` : 'đề xuất nghỉ phép và giờ làm'}.`;
   const showNotifications = async (newProposals) => {
     if (!newProposals.length) return;
     if (!(await window.claimProposalNotification(newProposals[0].id))) return;
@@ -473,7 +473,7 @@ function initializeSharedProposalNotifications() {
     proposalEvents.addEventListener('proposal', (event) => {
       try {
         const proposal = JSON.parse(event.data);
-        if (proposal.status !== 'pending') return;
+        if (!['pending', 'submitted'].includes(proposal.status)) return;
         if (knownIds.has(proposal.id)) return;
         knownIds.add(proposal.id);
         showNotifications([proposal]).catch(() => {});
