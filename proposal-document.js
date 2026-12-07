@@ -57,9 +57,12 @@
       try { members = JSON.parse(members || '[]'); } catch { members = []; }
     }
     members = Array.isArray(members) ? members.filter((member) => member && member.name) : [];
-    const earlyMembers = members.filter((member) => member.adjustment !== 'late');
+    const earlyMembers = members.filter((member) => member.adjustment === 'early-leave');
     const lateMembers = members.filter((member) => member.adjustment === 'late');
-    const memberLine = (member) => member.adjustment === 'late'
+    const pendingMembers = members.filter((member) => !member.adjustment);
+    const memberLine = (member) => !member.adjustment
+      ? `${member.name}: chưa chọn ngày về sớm/đi trễ.`
+      : member.adjustment === 'late'
       ? `${member.name}: đi trễ, vào làm từ ${blank(member.time)} ngày ${date(member.date)} (làm từ ${blank(member.time)} đến ${workEnd}).`
       : `${member.name}: về sớm từ ${blank(member.time)} ngày ${date(member.date)} (làm từ ${workStart} đến ${blank(member.time)}).`;
     return {
@@ -78,7 +81,7 @@
         ] },
         { heading: '3. Đề xuất thời gian làm việc', lines: [
           `Giờ làm việc chuẩn: Từ ${workStart} đến ${workEnd}.`,
-          `Số lượng nhân sự đăng ký về sớm: ${earlyMembers.length} người; đi trễ: ${lateMembers.length} người.`,
+          `Số lượng nhân sự đăng ký về sớm: ${earlyMembers.length} người; đi trễ: ${lateMembers.length} người${pendingMembers.length ? `; chưa chọn: ${pendingMembers.length} người` : ''}.`,
           ...members.map(memberLine),
           `Lý do: ${blank(fields.reason)}`,
         ] },

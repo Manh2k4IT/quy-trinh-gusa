@@ -384,8 +384,8 @@ function openProposalDetail(proposalId) {
     appendDetailField('Khung giờ dự kiến', plan.timeFrom && plan.timeTo ? `${plan.timeFrom} – ${plan.timeTo}` : '');
     appendDetailField('Địa điểm', plan.location);
     appendDetailField('Bộ phận khác', plan.otherStaff);
-    const formatDay = (value) => (/^d{4}-d{2}-d{2}$/.test(value || '') ? value.split('-').reverse().join('/') : value || '');
-    (plan.members || []).forEach((member) => appendDetailField(member.name, member.adjustment === 'late'
+    const formatDay = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value.split('-').reverse().join('/') : value || '');
+    (plan.members || []).forEach((member) => appendDetailField(member.name, !member.adjustment ? 'Chưa chọn ngày' : member.adjustment === 'late'
       ? `Đi trễ – vào làm từ ${member.time} ngày ${formatDay(member.date)}`
       : `Về sớm – về từ ${member.time} ngày ${formatDay(member.date)}`));
   }

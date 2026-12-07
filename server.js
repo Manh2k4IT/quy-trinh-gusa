@@ -80,6 +80,7 @@ const users = new Map();
 const sessions = new Map();
 const proposalEventClients = new Set();
 const allowLocalDevAccess = process.env.ALLOW_LOCAL_DEV === "true";
+const localDevRole = process.env.LOCAL_DEV_ROLE || "admin";
 const sessionMaxAgeMilliseconds = 10 * 365 * 24 * 60 * 60 * 1000;
 const attendanceNetworkPath = path.join(dataDirectory, "attendance-network.json");
 const attendanceSitesPath = path.join(dataDirectory, "attendance-sites.json");
@@ -410,13 +411,13 @@ function getCurrentUser(req) {
   }
   if (allowLocalDevAccess) {
     const localAdmin = [...users.values()].find((user) => user.email.toLowerCase() === fixedAdminEmail);
-    if (localAdmin) return { ...localAdmin, role: "admin", status: "active" };
+    if (localAdmin) return { ...localAdmin, role: localDevRole, status: "active" };
     return {
       id: "local-dev",
-      name: "Local Admin",
+      name: localDevRole === "hr" ? "Local HCNS" : "Local Admin",
       email: "admin@gusa.local",
       picture: "",
-      role: "admin",
+      role: localDevRole,
       status: "active",
     };
   }
@@ -1061,6 +1062,79 @@ async function markProposalSeen(req, res) {
   proposal.seenBy = seenBy;
   fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
   sendJson(res, 200, { proposal: { id: proposal.id, seenBy, viewerSeen: Boolean(seenBy[viewerKey]) } });
+}
+
+// A plan member picks the one day of the plan's week (the plan date and the 6 days after) they leave early
+// or come in late, and the time. Picking is open from when the plan is sent until the end of the plan date
+// (Vietnam time). The choice is final: it cannot be changed once saved.
+const planWeekDays = 7;
+function planWeekEnd(date) {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + planWeekDays - 1);
+  return day.toISOString().slice(0, 10);
+}
+
+function planAssignmentOf(proposal, user) {
+  const member = proposal.plan.members.find((item) => item.id === user.id);
+  return {
+    id: proposal.id,
+    subject: proposal.subject || "",
+    proposerName: proposal.userName || "",
+    department: proposal.plan.department,
+    date: proposal.date,
+    weekEnd: planWeekEnd(proposal.date),
+    choiceDeadline: proposal.date,
+    choiceOpen: isPlanChoiceOpen(proposal),
+    timeFrom: proposal.plan.timeFrom,
+    timeTo: proposal.plan.timeTo,
+    location: proposal.plan.location,
+    workStart: proposal.plan.workStart || "08:30",
+    workEnd: proposal.plan.workEnd || "17:30",
+    choice: member.adjustment ? { adjustment: member.adjustment, date: member.date, time: member.time, chosenAt: member.chosenAt || null } : null,
+    // Everyone in the plan and what they picked, so members can see who leaves early / comes late on which day.
+    members: proposal.plan.members.map((item) => ({ name: item.name, self: item.id === user.id, adjustment: item.adjustment || "", date: item.date || "", time: item.time || "" })),
+  };
+}
+
+const isPlanChoiceOpen = (proposal) => getLocalDateKey() <= proposal.date;
+const isPlanMember = (proposal, user) => proposal.type === "schedule-change" && proposal.status === "submitted"
+  && Array.isArray(proposal.plan?.members) && proposal.plan.members.some((member) => member.id === user.id);
+
+function servePlanAssignments(req, res) {
+  const currentUser = getCurrentUser(req);
+  if (!currentUser || currentUser.status !== "active") return send(res, 403, "Forbidden");
+  const assignments = getProposals().filter((proposal) => isPlanMember(proposal, currentUser)).map((proposal) => planAssignmentOf(proposal, currentUser));
+  sendJson(res, 200, { assignments });
+}
+
+async function choosePlanAdjustment(req, res, proposalId) {
+  const currentUser = getCurrentUser(req);
+  if (!currentUser || currentUser.status !== "active") return send(res, 403, "Forbidden");
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  let payload;
+  try { payload = JSON.parse(body || "{}"); } catch { return send(res, 400, "Dữ liệu không hợp lệ."); }
+  const proposals = getProposals();
+  const proposal = proposals.find((item) => item.id === proposalId);
+  if (!proposal || !isPlanMember(proposal, currentUser)) return send(res, 404, "Bạn không có trong kế hoạch này.");
+  const member = proposal.plan.members.find((item) => item.id === currentUser.id);
+  if (member.adjustment) return send(res, 409, "Bạn đã chọn ngày cho kế hoạch này, không thể đổi.");
+  if (!isPlanChoiceOpen(proposal)) return send(res, 409, `Đã hết hạn chọn (hạn chót hết ngày ${proposal.date.split("-").reverse().join("/")}).`);
+  const adjustment = String(payload.adjustment || "");
+  const date = String(payload.date || "");
+  const time = String(payload.time || "");
+  const workStart = proposal.plan.workStart || "08:30";
+  const workEnd = proposal.plan.workEnd || "17:30";
+  const weekEnd = planWeekEnd(proposal.date);
+  const dayText = (value) => value.split("-").reverse().join("/");
+  if (!["early-leave", "late"].includes(adjustment)) return send(res, 400, "Vui lòng chọn về sớm hoặc đi trễ.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < proposal.date || date > weekEnd) return send(res, 400, `Vui lòng chọn ngày từ ${dayText(proposal.date)} đến ${dayText(weekEnd)}.`);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || time <= workStart || time >= workEnd) return send(res, 400, `Vui lòng chọn giờ trong khoảng ${workStart}–${workEnd}.`);
+  Object.assign(member, { adjustment, date, time, chosenAt: new Date().toISOString() });
+  proposal.updatedAt = member.chosenAt;
+  fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+  publishProposalEvent(proposal);
+  sendJson(res, 200, { assignment: planAssignmentOf(proposal, currentUser) });
 }
 
 function serveProposals(req, res) {
@@ -1745,6 +1819,18 @@ function serveNotifications(req, res) {
         url: getProposalReviewUrl(proposal).replace("https://quytrinh.gusa.vn", ""),
       }));
   }
+  // Plans this viewer takes part in but has not picked their early-leave / late day for yet.
+  proposals
+    .filter((proposal) => isPlanMember(proposal, currentUser) && isPlanChoiceOpen(proposal) && !proposal.plan.members.find((member) => member.id === currentUser.id).adjustment)
+    .slice(0, 10)
+    .forEach((proposal) => items.push({
+      id: `plan-choice-${proposal.id}`,
+      time: proposal.createdAt || null,
+      kind: "action",
+      title: "Chọn ngày về sớm/đi trễ",
+      text: `${proposal.userName || "Nhân viên"} thêm bạn vào kế hoạch${proposal.subject ? `: ${proposal.subject}` : ""}. Hãy chọn ngày của bạn trước hết ngày ${proposal.date.split("-").reverse().join("/")}.`,
+      url: "/proposals.html?type=schedule-change#plan-assignments",
+    }));
   const newApplications = recruitment.newApplicationsFor(currentUser);
   if (newApplications) items.push({ id: "new-applications", kind: "action", count: newApplications, time: recruitment.latestNewApplicationAt(currentUser), title: "Ứng viên mới", text: `${newApplications} hồ sơ ứng tuyển chưa xử lý.`, url: "/recruitment.html?view=applications" });
   productionOrders.pendingFor(currentUser).forEach((order) => items.push({
@@ -2239,7 +2325,8 @@ async function createProposal(req, res) {
   const halfDayPeriod = String(payload.halfDayPeriod || "");
   const subject = ["other", "schedule-change"].includes(type) ? String(payload.subject || "").trim().slice(0, 150) : "";
   // A department's working-time plan (e.g. a weekly livestream): when and where, plus the members
-  // taking part and, for each, a day they leave early or come in late versus the standard 08:30–17:30.
+  // taking part. Each member then picks, once, a day in the plan's week to leave early or come in late
+  // versus the standard 08:30–17:30 (see choosePlanAdjustment).
   let plan = null;
   if (type === "schedule-change") {
     const textOf = (value, max) => String(value ?? "").trim().slice(0, max);
@@ -2255,13 +2342,7 @@ async function createProposal(req, res) {
       const member = users.get(String(item?.id || ""));
       if (!member || member.status !== "active" || seenMembers.has(member.id)) return null;
       seenMembers.add(member.id);
-      return {
-        id: member.id,
-        name: member.name || member.email,
-        adjustment: ["early-leave", "late"].includes(item.adjustment) ? item.adjustment : "",
-        date: textOf(item.date, 10),
-        time: textOf(item.time, 5),
-      };
+      return { id: member.id, name: member.name || member.email, adjustment: "", date: "", time: "" };
     }) : null;
     plan = {
       department: textOf(payload.planDepartment, 100),
@@ -2273,7 +2354,6 @@ async function createProposal(req, res) {
       workEnd,
       members,
     };
-    const badMember = members?.find((member) => !member || !member.adjustment || !/^\d{4}-\d{2}-\d{2}$/.test(member.date) || member.date < date || !isTime(member.time) || member.time <= workStart || member.time >= workEnd);
     const planError = !subject ? "Vui lòng nhập tên kế hoạch (ví dụ: Livestream tuần)."
       : !/^\d{4}-\d{2}-\d{2}$/.test(date) ? "Vui lòng chọn ngày thực hiện."
       : !plan.department ? "Vui lòng nhập bộ phận đề xuất."
@@ -2281,8 +2361,7 @@ async function createProposal(req, res) {
       : !plan.location ? "Vui lòng nhập địa điểm thực hiện."
       : !members ? "Danh sách thành viên không hợp lệ."
       : !members.length ? "Vui lòng chọn ít nhất một thành viên tham gia."
-      : badMember === null ? "Có thành viên không hợp lệ hoặc bị chọn trùng."
-      : badMember ? `Vui lòng chọn về sớm/đi trễ, ngày áp dụng (từ ngày thực hiện trở đi) và giờ trong khoảng ${workStart}–${workEnd} cho ${badMember.name}.`
+      : members.includes(null) ? "Có thành viên không hợp lệ hoặc bị chọn trùng."
       : "";
     if (planError) return send(res, 400, planError);
   }
@@ -2868,6 +2947,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && req.url === "/api/proposals") return await createProposal(req, res);
     if (req.method === "POST" && req.url === "/api/proposals/status") return await updateProposalStatus(req, res);
     if (req.method === "POST" && req.url === "/api/proposals/seen") return await markProposalSeen(req, res);
+    if (req.method === "GET" && req.url === "/api/plan-assignments") return servePlanAssignments(req, res);
+    if (req.method === "POST" && req.url.startsWith("/api/proposals/") && req.url.endsWith("/plan-choice")) {
+      return await choosePlanAdjustment(req, res, decodeURIComponent(req.url.slice("/api/proposals/".length, -"/plan-choice".length)));
+    }
     if (req.method === "POST" && req.url.startsWith("/api/proposals/") && req.url.endsWith("/zalo-resend")) {
       return await resendProposalZalo(req, res, decodeURIComponent(req.url.slice("/api/proposals/".length, -"/zalo-resend".length)));
     }

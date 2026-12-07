@@ -102,14 +102,11 @@ const call = (url, role, body) => fetch(`${baseUrl}${url}`, {
 });
 
 
-const planMembers = () => [
-  { id: "employee", adjustment: "early-leave", date: "2026-12-12", time: "16:00" },
-  { id: "admin", adjustment: "late", date: "2026-12-13", time: "10:00" },
-];
+const planMembers = () => [{ id: "employee" }, { id: "admin" }];
 const planPayload = (members = planMembers()) => ({
   type: "schedule-change",
   subject: "Livestream tuần",
-  date: "2026-12-12",
+  date: "2099-12-12",
   planDepartment: "Thời trang",
   planTimeFrom: "19:00",
   planTimeTo: "22:00",
@@ -122,7 +119,7 @@ const planPayload = (members = planMembers()) => ({
 });
 
 test("a schedule plan rejects missing or invalid plan details", async () => {
-  const [early, late] = planMembers();
+  const [early] = planMembers();
   const cases = [
     [{ subject: "" }, /tên kế hoạch/],
     [{ planTimeTo: "18:00" }, /khung giờ/],
@@ -130,9 +127,6 @@ test("a schedule plan rejects missing or invalid plan details", async () => {
     [{ planMembers: "[]" }, /ít nhất một thành viên/],
     [{ planMembers: JSON.stringify([early, { ...early }]) }, /trùng/],
     [{ planMembers: JSON.stringify([{ ...early, id: "nobody" }]) }, /không hợp lệ/],
-    [{ planMembers: JSON.stringify([{ ...early, time: "18:00" }]) }, /08:30–17:30/],
-    [{ planMembers: JSON.stringify([{ ...late, date: "2026-12-11" }]) }, /ngày áp dụng/],
-    [{ planMembers: JSON.stringify([{ ...late, adjustment: "" }]) }, /về sớm\/đi trễ/],
   ];
   for (const [change, message] of cases) {
     const response = await call("/api/proposals", "employee", { ...planPayload(), ...change });
@@ -150,7 +144,8 @@ test("any active member can list the names to pick for a plan", async () => {
 });
 
 test("a schedule plan is saved and rendered with the plan template", async () => {
-  const created = await call("/api/proposals", "employee", planPayload());
+  // Choices sent by the proposer are ignored: members pick their own day afterwards.
+  const created = await call("/api/proposals", "employee", planPayload([{ id: "employee", adjustment: "late", date: "2099-12-12", time: "10:00" }, { id: "admin" }]));
   assert.equal(created.status, 201);
   const { proposal } = await created.json();
   assert.equal(proposal.subject, "Livestream tuần");
@@ -158,10 +153,16 @@ test("a schedule plan is saved and rendered with the plan template", async () =>
     department: "Thời trang", timeFrom: "19:00", timeTo: "22:00", location: "Phòng livestream tầng 2", otherStaff: "",
     workStart: "08:30", workEnd: "17:30",
     members: [
-      { id: "employee", name: "employee", adjustment: "early-leave", date: "2026-12-12", time: "16:00" },
-      { id: "admin", name: "admin", adjustment: "late", date: "2026-12-13", time: "10:00" },
+      { id: "employee", name: "employee", adjustment: "", date: "", time: "" },
+      { id: "admin", name: "admin", adjustment: "", date: "", time: "" },
     ],
   });
+  const before = await (await call(`/api/proposals/${proposal.id}/document?format=html`, "employee")).text();
+  assert.ok(before.includes("employee: chưa chọn ngày về sớm/đi trễ."));
+  assert.ok(before.includes("chưa chọn: 2 người"));
+
+  assert.equal((await call(`/api/proposals/${proposal.id}/plan-choice`, "employee", { adjustment: "early-leave", date: "2099-12-12", time: "16:00" })).status, 200);
+  assert.equal((await call(`/api/proposals/${proposal.id}/plan-choice`, "admin", { adjustment: "late", date: "2099-12-13", time: "10:00" })).status, 200);
 
   const html = await (await call(`/api/proposals/${proposal.id}/document?format=html`, "employee")).text();
   for (const text of [
@@ -172,8 +173,8 @@ test("a schedule plan is saved and rendered with the plan template", async () =>
     "Số nhân sự tham gia: 2 người.",
     "Giờ làm việc chuẩn: Từ 08:30 đến 17:30.",
     "Số lượng nhân sự đăng ký về sớm: 1 người; đi trễ: 1 người.",
-    "employee: về sớm từ 16:00 ngày 12/12/2026 (làm từ 08:30 đến 16:00).",
-    "admin: đi trễ, vào làm từ 10:00 ngày 13/12/2026 (làm từ 10:00 đến 17:30).",
+    "employee: về sớm từ 16:00 ngày 12/12/2099 (làm từ 08:30 đến 16:00).",
+    "admin: đi trễ, vào làm từ 10:00 ngày 13/12/2099 (làm từ 10:00 đến 17:30).",
     "BỘ PHẬN THỜI TRANG",
   ]) assert.ok(html.includes(text), text);
 
@@ -182,8 +183,62 @@ test("a schedule plan is saved and rendered with the plan template", async () =>
   assert.equal(pdf.headers.get("content-type"), "application/pdf");
 });
 
+test("each member picks one day in the plan's week, once, and cannot change it", async () => {
+  const created = await call("/api/proposals", "admin", { ...planPayload([{ id: "employee" }]), subject: "Livestream tuần 3", date: "2099-12-14" });
+  assert.equal(created.status, 201);
+  const { proposal } = await created.json();
+  const choose = (role, body) => call(`/api/proposals/${proposal.id}/plan-choice`, role, body);
+
+  const mine = async (role) => (await (await call("/api/plan-assignments", role)).json()).assignments.find((item) => item.id === proposal.id);
+  const assignment = await mine("employee");
+  assert.equal(assignment.date, "2099-12-14");
+  assert.equal(assignment.weekEnd, "2099-12-20");
+  assert.equal(assignment.choice, null);
+  assert.equal(await mine("admin"), undefined);
+
+  const bell = async () => (await (await call("/api/notifications", "employee")).json()).items.find((item) => item.id === `plan-choice-${proposal.id}`);
+  assert.match((await bell()).url, /type=schedule-change/);
+
+  assert.equal((await choose("admin", { adjustment: "late", date: "2099-12-15", time: "10:00" })).status, 404);
+  for (const [body, message] of [
+    [{ adjustment: "", date: "2099-12-15", time: "10:00" }, /về sớm hoặc đi trễ/],
+    [{ adjustment: "late", date: "2099-12-13", time: "10:00" }, /14.12.2099 đến 20.12.2099/],
+    [{ adjustment: "late", date: "2099-12-21", time: "10:00" }, /14.12.2099 đến 20.12.2099/],
+    [{ adjustment: "early-leave", date: "2099-12-15", time: "17:30" }, /08:30–17:30/],
+  ]) {
+    const response = await choose("employee", body);
+    assert.equal(response.status, 400, JSON.stringify(body));
+    assert.match(await response.text(), message);
+  }
+
+  const saved = await choose("employee", { adjustment: "early-leave", date: "2099-12-20", time: "15:00" });
+  assert.equal(saved.status, 200);
+  assert.deepEqual({ ...(await saved.json()).assignment.choice, chosenAt: null }, { adjustment: "early-leave", date: "2099-12-20", time: "15:00", chosenAt: null });
+  assert.equal(await bell(), undefined);
+
+  const again = await choose("employee", { adjustment: "late", date: "2099-12-15", time: "10:00" });
+  assert.equal(again.status, 409);
+  assert.match(await again.text(), /không thể đổi/);
+  assert.equal((await mine("employee")).choice.date, "2099-12-20");
+  assert.deepEqual((await mine("employee")).members, [{ name: "employee", self: true, adjustment: "early-leave", date: "2099-12-20", time: "15:00" }]);
+});
+
+test("a member can no longer pick once the plan date has passed", async () => {
+  const created = await call("/api/proposals", "admin", { ...planPayload([{ id: "employee" }]), subject: "Livestream đã qua", date: "2020-01-06" });
+  assert.equal(created.status, 201);
+  const { proposal } = await created.json();
+  const assignment = (await (await call("/api/plan-assignments", "employee")).json()).assignments.find((item) => item.id === proposal.id);
+  assert.equal(assignment.choiceOpen, false);
+  assert.equal(assignment.choiceDeadline, "2020-01-06");
+  const response = await call(`/api/proposals/${proposal.id}/plan-choice`, "employee", { adjustment: "late", date: "2020-01-07", time: "10:00" });
+  assert.equal(response.status, 409);
+  assert.match(await response.text(), /hết hạn chọn/);
+  const bell = (await (await call("/api/notifications", "employee")).json()).items;
+  assert.ok(!bell.some((item) => item.id === `plan-choice-${proposal.id}`));
+});
+
 test("a schedule plan is only reported: it is never pending, approved or queued for review", async () => {
-  const created = await call("/api/proposals", "employee", { ...planPayload(), date: "2026-12-19", planMembers: JSON.stringify([{ id: "employee", adjustment: "late", date: "2026-12-20", time: "09:30" }]) });
+  const created = await call("/api/proposals", "employee", { ...planPayload(), date: "2026-12-19", planMembers: JSON.stringify([{ id: "employee" }]) });
   assert.equal(created.status, 201);
   const { proposal } = await created.json();
   assert.equal(proposal.status, "submitted");
@@ -200,7 +255,7 @@ test("a schedule plan is only reported: it is never pending, approved or queued 
 });
 
 test("each manager marks a plan as seen for themselves and can unmark it", async () => {
-  const created = await call("/api/proposals", "employee", { ...planPayload(), date: "2026-12-26", planMembers: JSON.stringify([{ id: "employee", adjustment: "early-leave", date: "2026-12-26", time: "15:00" }]) });
+  const created = await call("/api/proposals", "employee", { ...planPayload(), date: "2026-12-26", planMembers: JSON.stringify([{ id: "employee" }]) });
   const { proposal } = await created.json();
   const seenOf = async () => (await (await call("/api/proposals?scope=all", "admin")).json()).proposals.find((item) => item.id === proposal.id).viewerSeen;
   assert.equal(await seenOf(), false);
@@ -216,7 +271,7 @@ test("each manager marks a plan as seen for themselves and can unmark it", async
 });
 
 test("an unseen plan sits in the managers' notification bell until they mark it seen", async () => {
-  const created = await call("/api/proposals", "employee", { ...planPayload(), subject: "Livestream cuối năm", date: "2026-12-28", planMembers: JSON.stringify([{ id: "employee", adjustment: "early-leave", date: "2026-12-28", time: "16:00" }]) });
+  const created = await call("/api/proposals", "employee", { ...planPayload(), subject: "Livestream cuối năm", date: "2026-12-28", planMembers: JSON.stringify([{ id: "employee" }]) });
   const { proposal } = await created.json();
   const bell = async (role) => (await (await call("/api/notifications", role)).json()).items.find((item) => item.id === `plan-${proposal.id}`);
   const item = await bell("admin");

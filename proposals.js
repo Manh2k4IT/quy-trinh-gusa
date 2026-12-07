@@ -92,7 +92,6 @@ function updateDurationFields() {
   subjectInput.placeholder = isPlan ? 'VD: Livestream tuần' : 'VD: Đi công tác Hà Nội';
   planField.hidden = !isPlan;
   planField.querySelectorAll('[data-plan-required]').forEach((input) => { input.required = isPlan; });
-  planField.querySelectorAll('[data-member-field]').forEach((input) => { input.required = isPlan; });
   if (isPlan) loadPlanMemberOptions();
   dateRange.hidden = !isLeave || !isMultiple;
   singleDateField.hidden = isLeave && isMultiple;
@@ -333,11 +332,10 @@ function closeModal() {
 
 typeInput.addEventListener('change', updateDurationFields);
 form.querySelectorAll('input[name="duration"]').forEach((input) => input.addEventListener('change', updateDurationFields));
-// Plan members: pick who takes part, then a leave-early or come-late time for each, against 08:30–17:30.
+// Plan members: the proposer only picks who takes part; each member later picks their own early-leave / late day.
 const planMemberList = planField.querySelector('[data-plan-member-list]');
 const planMemberAdd = planField.querySelector('[data-plan-member-add]');
 const planMembersInput = form.elements.planMembers;
-const planDefaultTimes = { 'early-leave': '16:00', late: '10:00' };
 let planMemberOptions = null;
 async function loadPlanMemberOptions() {
   if (planMemberOptions) return;
@@ -361,9 +359,6 @@ function syncPlanMembers() {
   planMembersInput.value = JSON.stringify([...planMemberList.children].map((row) => ({
     id: row.dataset.memberId,
     name: row.dataset.memberName,
-    adjustment: row.querySelector('[data-member-field="adjustment"]').value,
-    date: row.querySelector('[data-member-field="date"]').value,
-    time: row.querySelector('[data-member-field="time"]').value,
   })));
 }
 function addPlanMember(member) {
@@ -371,14 +366,7 @@ function addPlanMember(member) {
   row.className = 'proposal-plan-member';
   row.dataset.memberId = member.id;
   row.dataset.memberName = member.name;
-  row.innerHTML = `<div class="proposal-plan-member-head"><strong>${escapeHtml(member.name)}</strong><button class="proposal-plan-member-remove" type="button" data-member-remove>Bỏ</button></div>
-    <div class="proposal-plan-member-fields">
-      <label>Đề xuất<select data-member-field="adjustment"><option value="early-leave">Về sớm</option><option value="late">Đi trễ</option></select></label>
-      <label>Ngày áp dụng<input type="date" data-member-field="date" required /></label>
-      <label><span data-member-time-label>Về từ lúc</span><input type="time" data-member-field="time" min="08:31" max="17:29" required /></label>
-    </div>`;
-  row.querySelector('[data-member-field="date"]').value = form.elements.date.value;
-  row.querySelector('[data-member-field="time"]').value = planDefaultTimes['early-leave'];
+  row.innerHTML = `<div class="proposal-plan-member-head"><strong>${escapeHtml(member.name)}</strong><button class="proposal-plan-member-remove" type="button" data-member-remove>Bỏ</button></div>`;
   planMemberList.append(row);
   refreshPlanMemberAdd();
   syncPlanMembers();
@@ -393,18 +381,6 @@ planMemberList.addEventListener('click', (event) => {
   if (!button) return;
   button.closest('.proposal-plan-member').remove();
   refreshPlanMemberAdd();
-  syncPlanMembers();
-  window.syncProposalDocument?.();
-});
-// Runs before the form-level preview listener, so the preview sees the updated list.
-planMemberList.addEventListener('input', syncPlanMembers);
-planMemberList.addEventListener('change', (event) => {
-  if (!event.target.matches('[data-member-field="adjustment"]')) return syncPlanMembers();
-  const row = event.target.closest('.proposal-plan-member');
-  const timeInput = row.querySelector('[data-member-field="time"]');
-  const previous = event.target.value === 'late' ? 'early-leave' : 'late';
-  if (!timeInput.value || timeInput.value === planDefaultTimes[previous]) timeInput.value = planDefaultTimes[event.target.value];
-  row.querySelector('[data-member-time-label]').textContent = event.target.value === 'late' ? 'Vào làm từ lúc' : 'Về từ lúc';
   syncPlanMembers();
   window.syncProposalDocument?.();
 });
