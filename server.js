@@ -804,7 +804,8 @@ function isWeekendTime(time) {
 // One-time repair: approved multi-day proposals used to mark Saturdays and Sundays too,
 // so those weekend days showed up (and counted) as leave / other days in the overview.
 function removeWeekendDaysMarkedByProposals() {
-  const markerPath = dataPath("weekend-proposal-days-removed.flag");
+  // Read straight from the data folder: dataPath() would seed a stray copy from the code folder.
+  const markerPath = path.join(dataDirectory, "weekend-proposal-days-removed.flag");
   if (fs.existsSync(markerPath)) return;
   const attendance = getAttendance();
   let removed = 0;
