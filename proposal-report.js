@@ -421,14 +421,15 @@ function render() {
         : proposal.status === 'canceled'
           ? 'M8 12h8'
           : 'M12 7v5l3 2';
-    const canManage = viewerRole === 'admin' || viewerRole === 'ceo';
-    const canDecide = canManage || (isAccountingTeamReport && viewerRole === 'accountant' && !isPayment);
-    const canApprove = canReview && canDecide && proposal.status === 'pending' && (!isPayment || paymentFlow === 'ceo' && paymentStage === 'management');
+    const canManage = viewerRole === 'admin' || viewerRole === 'ceo' || viewerRole === 'hr';
+    // The server decides who may act on each proposal (HCNS first for personnel proposals, then CEO/Admin).
+    const canApprove = canReview && proposal.status === 'pending' && proposal.viewerCanDecide === true;
+    const forwardAction = proposal.viewerCanForward ? `<button class="report-forward-button" type="button" data-forward-ceo="${escapeHtml(proposal.id)}"><span aria-hidden="true">↗</span> Chuyển đến CEO</button>` : '';
     const canConfirm = canReview && viewerRole === 'accountant' && isPayment && proposal.status === 'pending' && paymentStage === 'accounting';
     const decisionActions = canConfirm
         ? `<div class="report-decision"><button class="report-approve-button" type="button" data-confirm="${escapeHtml(proposal.id)}"><span aria-hidden="true">✓</span> Xác nhận</button>${paymentFlow === 'accountant' ? `<button class="report-reject-button" type="button" data-accountant-reject="${escapeHtml(proposal.id)}"><span aria-hidden="true">×</span> Từ chối</button>` : ''}</div>`
       : canApprove
-          ? `<div class="report-decision"><button class="report-approve-button" type="button" data-approve="${escapeHtml(proposal.id)}"><span aria-hidden="true">✓</span> Duyệt</button><button class="report-reject-button" type="button" data-reject="${escapeHtml(proposal.id)}"><span aria-hidden="true">×</span> Từ chối</button></div>`
+          ? `<div class="report-decision"><button class="report-approve-button" type="button" data-approve="${escapeHtml(proposal.id)}"><span aria-hidden="true">✓</span> Duyệt</button><button class="report-reject-button" type="button" data-reject="${escapeHtml(proposal.id)}"><span aria-hidden="true">×</span> Từ chối</button>${forwardAction}</div>`
         : '';
     const zaloResend = canManage && ['pending', 'approved'].includes(proposal.status)
         ? `<button class="report-secondary-button" type="button" data-zalo-resend="${escapeHtml(proposal.id)}"><span aria-hidden="true">↻</span> Gửi lại Zalo</button>`
@@ -485,7 +486,15 @@ function render() {
   if (pageProposals.length) {
     const reportItems = list.querySelectorAll('.report-item');
     pageProposals.forEach((proposal, index) => {
-      if (proposal.type !== 'payment') return;
+      if (proposal.type !== 'payment') {
+        // Where a pending personnel proposal waits: with HCNS, or forwarded by HCNS to the CEO.
+        if (proposal.status !== 'pending' || !(proposal.awaitingHr || proposal.reviewStage === 'ceo')) return;
+        const stage = document.createElement('span');
+        stage.className = 'report-payment-source is-waiting';
+        stage.textContent = proposal.awaitingHr ? 'Chờ HCNS duyệt' : 'HCNS đã chuyển CEO';
+        reportItems[index]?.querySelector('.report-type')?.after(stage);
+        return;
+      }
       const source = document.createElement('span');
       // The badge tells where a CEO-flow payment stands, so a rejected one never reads as approved.
       const flow = proposal.paymentFlow || 'ceo';
@@ -591,7 +600,7 @@ async function update(id, status, button, action = '', rejectionReason = '') {
   actionFeedback.hidden = true;
   if (button) {
     button.disabled = true;
-    button.textContent = action === 'confirm' ? 'ĐANG XÁC NHẬN...' : status === 'approved' ? 'ĐANG DUYỆT...' : 'ĐANG TỪ CHỐI...';
+    button.textContent = action === 'forward-ceo' ? 'ĐANG CHUYỂN...' : action === 'confirm' ? 'ĐANG XÁC NHẬN...' : status === 'approved' ? 'ĐANG DUYỆT...' : 'ĐANG TỪ CHỐI...';
   }
   try {
     const response = await fetch('/api/proposals/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status, action, rejectionReason }) });
@@ -605,7 +614,9 @@ async function update(id, status, button, action = '', rejectionReason = '') {
     if (proposal) Object.assign(proposal, result.proposal);
     renderSummary();
     render();
-    const feedbackText = result.movedToAccounting
+    const feedbackText = result.forwardedToCeo
+      ? 'Đã chuyển đề xuất đến CEO.'
+      : result.movedToAccounting
       ? 'Đã duyệt, đề xuất đã chuyển tới kế toán.'
       : action === 'confirm'
         ? ''
@@ -620,7 +631,7 @@ async function update(id, status, button, action = '', rejectionReason = '') {
   } catch (error) {
     if (button) {
       button.disabled = false;
-      button.textContent = action === 'confirm' ? 'Xác nhận' : status === 'approved' ? 'Duyệt' : 'Từ chối';
+      button.textContent = action === 'forward-ceo' ? 'Chuyển đến CEO' : action === 'confirm' ? 'Xác nhận' : status === 'approved' ? 'Duyệt' : 'Từ chối';
     }
     actionFeedback.textContent = error.message || 'Không thể cập nhật trạng thái đề xuất.';
     actionFeedback.classList.add('is-error');
@@ -696,7 +707,9 @@ list.addEventListener('click', (event) => {
   const reject = event.target.closest('[data-reject]');
   const confirm = event.target.closest('[data-confirm]');
   const accountantReject = event.target.closest('[data-accountant-reject]');
+  const forwardCeo = event.target.closest('[data-forward-ceo]');
   if (details) { openProposalDetail(details.dataset.detail); return; }
+  if (forwardCeo) { update(forwardCeo.dataset.forwardCeo, '', forwardCeo, 'forward-ceo'); return; }
   if (approve) update(approve.dataset.approve, 'approved', approve);
   if (reject) openRejectDialog(reject.dataset.reject, reject, '');
   if (confirm) update(confirm.dataset.confirm, 'approved', confirm, 'confirm');

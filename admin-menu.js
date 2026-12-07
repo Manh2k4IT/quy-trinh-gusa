@@ -864,9 +864,9 @@ if (sidebarScroll) {
           element.textContent = user.name || user.email || 'Tài khoản Google';
         });
         document.querySelectorAll('[data-user-role], [data-profile-role]').forEach((element) => {
-          element.textContent = user.role === 'admin' ? 'Quản trị viên' : user.role === 'ceo' ? 'CEO' : user.role === 'accountant' ? 'Kế toán trưởng' : user.role === 'bookkeeper' ? 'Kế toán' : user.role === 'warehouse' ? 'Vận hành kho' : user.role === 'manager' ? 'Quản lý cấp 1' : user.role === 'production' ? 'Sản xuất' : user.role === 'hr' ? 'Nhân sự' : 'Nhân viên';
+          element.textContent = user.role === 'admin' ? 'Quản trị viên' : user.role === 'ceo' ? 'CEO' : user.role === 'accountant' ? 'Kế toán trưởng' : user.role === 'bookkeeper' ? 'Kế toán' : user.role === 'warehouse' ? 'Vận hành kho' : user.role === 'manager' ? 'Quản lý cấp 1' : user.role === 'production' ? 'Sản xuất' : user.role === 'hr' ? 'Hành chính nhân sự' : 'Nhân viên';
         });
-        const roleChipLabel = user.role === 'ceo' ? 'CEO' : user.role === 'admin' ? 'Quản trị' : user.role === 'accountant' ? 'Kế toán trưởng' : user.role === 'bookkeeper' ? 'Kế toán' : user.role === 'warehouse' ? 'Vận hành kho' : user.role === 'manager' ? 'Quản lý cấp 1' : user.role === 'production' ? 'Sản xuất' : user.role === 'hr' ? 'Nhân sự' : 'Nhân viên';
+        const roleChipLabel = user.role === 'ceo' ? 'CEO' : user.role === 'admin' ? 'Quản trị' : user.role === 'accountant' ? 'Kế toán trưởng' : user.role === 'bookkeeper' ? 'Kế toán' : user.role === 'warehouse' ? 'Vận hành kho' : user.role === 'manager' ? 'Quản lý cấp 1' : user.role === 'production' ? 'Sản xuất' : user.role === 'hr' ? 'Hành chính nhân sự' : 'Nhân viên';
         document.querySelectorAll('.role-chip').forEach((button) => {
           const originalRole = button.dataset.role || button.textContent.trim();
           button.dataset.role = originalRole;
@@ -899,7 +899,7 @@ if (sidebarScroll) {
         if (profileName) profileName.textContent = user.name || 'Tài khoản Google';
         if (profileEmail) profileEmail.textContent = user.email || '';
       }
-      const isAdmin = user?.role === 'admin' || user?.role === 'ceo';
+      const isAdmin = user?.role === 'admin' || user?.role === 'ceo' || user?.role === 'hr';
       const isCeo = user?.role === 'ceo';
       const isAccountant = user?.role === 'accountant';
       initializeProposalApprovalNotifications();
@@ -914,7 +914,8 @@ if (sidebarScroll) {
       sidebarScroll.querySelector('[data-report-menu]').hidden = !(isAdmin || isAccountant);
       sidebarScroll.querySelector('[data-salary-menu]').hidden = !isAdmin;
       document.querySelectorAll('[data-report-access]').forEach((card) => {
-        card.hidden = ['payment', 'accounting-team'].includes(card.dataset.reportAccess) ? !(isAdmin || isAccountant) : !isAdmin;
+        // HCNS sees every report except the payment and accounting-team ones.
+        card.hidden = ['payment', 'accounting-team'].includes(card.dataset.reportAccess) ? !((isAdmin && user?.role !== 'hr') || isAccountant) : !isAdmin;
       });
       const reportStatus = document.querySelector('[data-report-choice-status]');
       if (reportStatus) {

@@ -157,6 +157,8 @@ body[data-theme="dark"] .report-status-art.is-canceled { color: #9aa7b8; backgro
 .report-card-footer .report-approve-button:hover { background: #117447; }
 .report-card-footer .report-reject-button { min-width: 112px; border-color: #df5364; color: #fff; background: #df5364; }
 .report-card-footer .report-reject-button:hover { background: #c83d50; }
+.report-card-footer .report-forward-button { min-width: 132px; border-color: #5b6fd6; color: #fff; background: #5b6fd6; }
+.report-card-footer .report-forward-button:hover { background: #4a5fc8; }
 .report-card-footer .report-secondary-actions .report-secondary-button { min-width: 112px; }
 .report-card-content .payment-meta { margin: 0; }
 .report-media-list { display: flex; min-width: 0; flex-wrap: wrap; align-items: flex-start; gap: .45rem; }

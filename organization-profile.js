@@ -125,7 +125,7 @@ async function syncAccountRole() {
   if (!response.ok) return;
   const user = (await response.json()).user;
   if (!user) return;
-  const admin = user.role === "admin" || user.role === "ceo";
+  const admin = user.role === "admin" || user.role === "ceo" || user.role === "hr";
   document.querySelectorAll("[data-user-name], .sidebar-account strong").forEach((element) => { element.textContent = user.name || user.email; });
   document.querySelectorAll("[data-user-avatar], .sidebar-account .avatar").forEach((element) => {
     if (!user.picture) return;
@@ -135,12 +135,12 @@ async function syncAccountRole() {
     element.replaceChildren(image);
   });
   document.querySelectorAll(".sidebar-account small, [data-user-role]").forEach((element) => {
-    element.textContent = user.role === "ceo" ? "CEO" : admin ? "Quản trị viên" : user.role === "accountant" ? "Kế toán trưởng" : user.role === "bookkeeper" ? "Kế toán" : user.role === "warehouse" ? "Vận hành kho" : user.role === "manager" ? "Quản lý cấp 1" : user.role === "production" ? "Sản xuất" : user.role === "hr" ? "Nhân sự" : "Nhân viên";
+    element.textContent = user.role === "ceo" ? "CEO" : user.role === "hr" ? "Hành chính nhân sự" : admin ? "Quản trị viên" : user.role === "accountant" ? "Kế toán trưởng" : user.role === "bookkeeper" ? "Kế toán" : user.role === "warehouse" ? "Vận hành kho" : user.role === "manager" ? "Quản lý cấp 1" : user.role === "production" ? "Sản xuất" : user.role === "hr" ? "Hành chính nhân sự" : "Nhân viên";
   });
   document.querySelectorAll(".role-chip").forEach((button) => {
     const originalRole = button.dataset.role || button.textContent.trim();
     button.dataset.role = originalRole;
-    const currentLabel = user.role === "ceo" ? "CEO" : admin ? "Quản trị" : user.role === "accountant" ? "Kế toán trưởng" : user.role === "bookkeeper" ? "Kế toán" : user.role === "warehouse" ? "Vận hành kho" : user.role === "manager" ? "Quản lý cấp 1" : user.role === "production" ? "Sản xuất" : user.role === "hr" ? "Nhân sự" : "Nhân viên";
+    const currentLabel = user.role === "ceo" ? "CEO" : user.role === "hr" ? "Hành chính nhân sự" : admin ? "Quản trị" : user.role === "accountant" ? "Kế toán trưởng" : user.role === "bookkeeper" ? "Kế toán" : user.role === "warehouse" ? "Vận hành kho" : user.role === "manager" ? "Quản lý cấp 1" : user.role === "production" ? "Sản xuất" : user.role === "hr" ? "Hành chính nhân sự" : "Nhân viên";
     const isCurrentRole = user.role === "ceo"
       ? originalRole === "CEO"
       : admin
@@ -160,7 +160,7 @@ async function syncAccountRole() {
   }
   document.querySelector("[data-profile-name]").textContent = user.name || user.email || "Tài khoản Google";
   document.querySelector("[data-profile-email]").textContent = user.email || "";
-  document.querySelector("[data-profile-role]").textContent = user.role === "ceo" ? "CEO" : admin ? "Quản trị viên" : user.role === "accountant" ? "Kế toán trưởng" : user.role === "bookkeeper" ? "Kế toán" : user.role === "warehouse" ? "Vận hành kho" : user.role === "manager" ? "Quản lý cấp 1" : user.role === "production" ? "Sản xuất" : user.role === "hr" ? "Nhân sự" : "Nhân viên";
+  document.querySelector("[data-profile-role]").textContent = user.role === "ceo" ? "CEO" : user.role === "hr" ? "Hành chính nhân sự" : admin ? "Quản trị viên" : user.role === "accountant" ? "Kế toán trưởng" : user.role === "bookkeeper" ? "Kế toán" : user.role === "warehouse" ? "Vận hành kho" : user.role === "manager" ? "Quản lý cấp 1" : user.role === "production" ? "Sản xuất" : user.role === "hr" ? "Hành chính nhân sự" : "Nhân viên";
   if (user.picture) {
     const profileImage = document.createElement("img");
     profileImage.src = user.picture;
@@ -414,7 +414,7 @@ async function loadPage() {
     const meResponse = await fetch("/api/me", { cache: "no-store" });
     if (!meResponse.ok) throw new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
     const me = await meResponse.json();
-    isAdmin = me.user?.role === "admin" || me.user?.role === "ceo";
+    isAdmin = me.user?.role === "admin" || me.user?.role === "ceo" || me.user?.role === "hr";
     members = [];
     nodeName.textContent = departmentName;
     nodeRole.textContent = "Phòng ban trong sơ đồ tổ chức Gusa";
@@ -442,7 +442,7 @@ async function loadPage() {
     renderMembers();
     throw new Error("Vị trí này không còn tồn tại trong sơ đồ. Vui lòng chọn lại từ sơ đồ tổ chức.");
   }
-  isAdmin = me.user?.role === "admin" || me.user?.role === "ceo";
+  isAdmin = me.user?.role === "admin" || me.user?.role === "ceo" || me.user?.role === "hr";
   members = membersData.members || [];
   nodeName.textContent = node.name;
   nodeRole.textContent = node.role || "Phòng ban trong sơ đồ tổ chức Gusa";

@@ -12,7 +12,7 @@
     const digits = String(text || '').replace(/[^\d]/g, '');
     return digits ? Number(digits) : null;
   };
-  const roleLabels = { admin: 'Quản trị viên', ceo: 'CEO', accountant: 'Kế toán trưởng', bookkeeper: 'Kế toán', warehouse: 'Vận hành kho', manager: 'Quản lý cấp 1', production: 'Sản xuất', hr: 'Nhân sự' };
+  const roleLabels = { admin: 'Quản trị viên', ceo: 'CEO', accountant: 'Kế toán trưởng', bookkeeper: 'Kế toán', warehouse: 'Vận hành kho', manager: 'Quản lý cấp 1', production: 'Sản xuất', hr: 'Hành chính nhân sự' };
   // Columns come from the server: P1, Phụ cấp, P3, Thành viên Ban dự án PDCA, Khấu trừ BHXH (subtracted).
   let fields = [];
   let rows = [];

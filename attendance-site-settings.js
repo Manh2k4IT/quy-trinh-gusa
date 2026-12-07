@@ -152,7 +152,7 @@
     const me = await fetch('/api/me', { cache: 'no-store' });
     if (!me.ok) throw new Error('Không tải được thông tin tài khoản.');
     const { user } = await me.json();
-    if (user?.status !== 'active' || !['admin', 'ceo'].includes(user.role)) return;
+    if (user?.status !== 'active' || !['admin', 'ceo', 'hr'].includes(user.role)) return;
     panel.hidden = false;
     const response = await fetch('/api/attendance-sites', { cache: 'no-store' });
     const settings = await response.json();

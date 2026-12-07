@@ -288,7 +288,8 @@ function saveUsers() {
 }
 
 function isManagementUser(user) {
-  return user?.role === "admin" || user?.role === "ceo";
+  // HCNS (hr) manages the company alongside Admin and CEO.
+  return user?.role === "admin" || user?.role === "ceo" || user?.role === "hr";
 }
 
 function getPaymentTemplate() {
@@ -714,8 +715,8 @@ async function updateUserRole(req, res, userId) {
   if (user.id === currentUser.id || normalizeEmail(user.email) === fixedAdminEmail) {
     return send(res, 400, "Không thể đổi vai trò của tài khoản này.");
   }
-  const touchesManagement = ["admin", "ceo"].includes(payload.role) || ["admin", "ceo"].includes(user.role);
-  if (touchesManagement && currentUser.role !== "admin") return send(res, 403, "Chỉ Quản trị viên mới đổi được vai trò CEO/Quản trị.");
+  const touchesManagement = ["admin", "ceo", "hr"].includes(payload.role) || ["admin", "ceo", "hr"].includes(user.role);
+  if (touchesManagement && currentUser.role !== "admin") return send(res, 403, "Chỉ Quản trị viên mới đổi được vai trò CEO/Quản trị/Hành chính nhân sự.");
   user.role = payload.role;
   user.updatedAt = new Date().toISOString();
   saveUsers();
@@ -741,7 +742,7 @@ async function deleteUser(req, res, userId) {
   if (!isManagementUser(currentUser)) return send(res, 403, "Forbidden");
   const user = users.get(userId);
   if (!user) return send(res, 404, "Không tìm thấy tài khoản");
-  if (user.id === currentUser.id || normalizeEmail(user.email) === fixedAdminEmail || ["admin", "ceo"].includes(user.role)) {
+  if (user.id === currentUser.id || normalizeEmail(user.email) === fixedAdminEmail || ["admin", "ceo", "hr"].includes(user.role)) {
     return send(res, 400, "Không thể xóa tài khoản quản trị hoặc tài khoản đang đăng nhập.");
   }
   users.delete(userId);
@@ -757,6 +758,7 @@ async function inviteUser(req, res) {
   const payload = JSON.parse(body || "{}");
   const email = String(payload.email || "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, "Email không hợp lệ");
+  if (["admin", "ceo", "hr"].includes(payload.role) && currentUser.role !== "admin") return send(res, 403, "Chỉ Quản trị viên mới mời được vai trò CEO/Quản trị/Hành chính nhân sự.");
   const existing = [...users.values()].find((user) => user.email.toLowerCase() === email);
   if (existing) {
     existing.status = "active";
@@ -936,9 +938,22 @@ function needsChiefAccountantReview(proposal) {
   return proposal.status === "pending" && isAccountingTeamProposal(proposal) && [...users.values()].some(isChiefAccountant);
 }
 
+const isTopManagement = (user) => user?.role === "admin" || user?.role === "ceo";
+const isActiveHr = (user) => user?.role === "hr" && user.status === "active";
+
+// Personnel proposals (everything but payments) go to HCNS first; HCNS approves, rejects or forwards them to the CEO.
+// Proposals HCNS sends themselves, and every proposal while there is no active HCNS account, go straight to Admin/CEO.
+function needsHrReview(proposal) {
+  if (proposal.status !== "pending" || proposal.type === "payment" || proposal.reviewStage === "ceo") return false;
+  if (needsChiefAccountantReview(proposal)) return false;
+  if (users.get(String(proposal.userId || ""))?.role === "hr") return false;
+  return [...users.values()].some(isActiveHr);
+}
+
 function needsManagementReview(proposal) {
   if (proposal.status !== "pending") return false;
   if (needsChiefAccountantReview(proposal)) return false;
+  if (needsHrReview(proposal)) return false;
   return proposal.type !== "payment" || (getPaymentFlow(proposal) === "ceo" && getPaymentStage(proposal) === "management");
 }
 
@@ -946,10 +961,34 @@ function needsAccountingReview(proposal) {
   return proposal.type === "payment" && proposal.status === "pending" && getPaymentStage(proposal) === "accounting";
 }
 
+// Whose review queue (and notifications) a pending proposal belongs to right now.
+function isProposalReviewer(user, proposal) {
+  if (needsAccountingReview(proposal) || needsChiefAccountantReview(proposal)) return user?.role === "accountant";
+  if (needsHrReview(proposal)) return user?.role === "hr";
+  if (needsManagementReview(proposal)) return isTopManagement(user);
+  return false;
+}
+
+// Who may approve or reject a pending proposal. Admin/CEO may still decide any personnel proposal; HCNS only the ones waiting for HCNS.
+function canDecideProposal(user, proposal) {
+  if (!user || user.status !== "active" || proposal.status !== "pending") return false;
+  if (proposal.type === "payment") return isTopManagement(user) && getPaymentFlow(proposal) === "ceo" && getPaymentStage(proposal) === "management";
+  if (isTopManagement(user)) return true;
+  if (user.role === "accountant") return isAccountingTeamProposal(proposal);
+  return user.role === "hr" && needsHrReview(proposal);
+}
+
+const canForwardProposalToCeo = (user, proposal) => user?.status === "active" && user.role === "hr" && needsHrReview(proposal);
+
 function canViewPaymentProposal(user, proposal) {
   if (proposal.type !== "payment") return false;
   if (isManagementUser(user)) return getPaymentFlow(proposal) === "ceo";
   return user.role === "accountant" && (getPaymentStage(proposal) === "accounting" || getPaymentStage(proposal) === "completed" || getPaymentFlow(proposal) === "accountant");
+}
+
+// The payment and accounting-team reports belong to Admin/CEO and the chief accountant; HCNS does not see them.
+function canViewAccountingReports(user) {
+  return (isManagementUser(user) && user.role !== "hr") || user?.role === "accountant";
 }
 
 function getReportNotificationReports(currentUser, proposals = getProposals(), attendance = getAttendance()) {
@@ -958,7 +997,7 @@ function getReportNotificationReports(currentUser, proposals = getProposals(), a
     Object.assign(reports, attendanceReportItems([...users.values()].filter((user) => user.status === "active"), attendance, proposals));
     reports.personnel = proposalReportItems(proposals.filter((proposal) => proposal.type !== "payment"));
   }
-  if (isManagementUser(currentUser) || currentUser.role === "accountant") {
+  if (canViewAccountingReports(currentUser)) {
     reports.payment = proposalReportItems(proposals.filter((proposal) => canViewPaymentProposal(currentUser, proposal)));
     reports["accounting-team"] = proposalReportItems(proposals.filter(isAccountingTeamProposal));
   }
@@ -998,21 +1037,19 @@ function serveProposals(req, res) {
   if (!currentUser || currentUser.status !== "active") return send(res, 403, "Forbidden");
   const requestUrl = new URL(req.url, `http://${req.headers.host}`);
   const scope = requestUrl.searchParams.get("scope");
-  const canViewPaymentReport = isManagementUser(currentUser) || currentUser.role === "accountant";
+  const canViewPaymentReport = canViewAccountingReports(currentUser);
   const proposals = scope === "all"
-    ? isManagementUser(currentUser) ? getProposals() : null
+    ? isManagementUser(currentUser) ? getProposals().filter((proposal) => currentUser.role !== "hr" || proposal.type !== "payment") : null
     : scope === "accounting-team"
-      ? isManagementUser(currentUser) || currentUser.role === "accountant" ? getProposals().filter(isAccountingTeamProposal) : null
+      ? canViewAccountingReports(currentUser) ? getProposals().filter(isAccountingTeamProposal) : null
     : scope === "payment-report"
       ? canViewPaymentReport
         ? getProposals().filter((proposal) => canViewPaymentProposal(currentUser, proposal))
         : null
       : scope === "review-queue"
-        ? isManagementUser(currentUser)
-          ? getProposals().filter(needsManagementReview)
-          : currentUser.role === "accountant"
-            ? getProposals().filter((proposal) => needsAccountingReview(proposal) || needsChiefAccountantReview(proposal))
-            : null
+        ? isManagementUser(currentUser) || currentUser.role === "accountant"
+          ? getProposals().filter((proposal) => isProposalReviewer(currentUser, proposal))
+          : null
         : getProposals().filter((proposal) => proposal.userId === getAttendanceUserKey(currentUser));
   if (!proposals) return send(res, 403, "Forbidden");
   const enrichedProposals = proposals.map((proposal) => {
@@ -1023,6 +1060,9 @@ function serveProposals(req, res) {
       userName: proposal.userName || proposer?.name || proposer?.email || "Nhân viên",
       userEmail: proposal.userEmail || proposer?.email || "",
       userPicture: proposal.userPicture || proposer?.picture || "",
+      awaitingHr: needsHrReview(proposal),
+      viewerCanDecide: canDecideProposal(currentUser, proposal),
+      viewerCanForward: canForwardProposalToCeo(currentUser, proposal),
     };
   });
   sendJson(res, 200, {
@@ -1052,10 +1092,7 @@ function serveProposalEvents(req, res) {
 function publishProposalEvent(proposal) {
   const payload = `event: proposal\ndata: ${JSON.stringify(proposal)}\n\n`;
   proposalEventClients.forEach((client) => {
-    const shouldNotifyAccountant = needsAccountingReview(proposal) && client.role === "accountant";
-    const shouldNotifyChiefAccountant = needsChiefAccountantReview(proposal) && client.role === "accountant";
-    const shouldNotifyManagement = needsManagementReview(proposal) && isManagementUser({ role: client.role });
-    if (shouldNotifyAccountant || shouldNotifyChiefAccountant || shouldNotifyManagement) client.response.write(payload);
+    if (isProposalReviewer({ role: client.role }, proposal)) client.response.write(payload);
   });
 }
 
@@ -1206,7 +1243,7 @@ async function sendProposalStatusPush(proposal, { managementApproval = false } =
 
 async function sendProposalCreatedPush(proposal) {
   const reviewerIds = new Set([...users.values()]
-    .filter((user) => user.status === "active" && (needsAccountingReview(proposal) || needsChiefAccountantReview(proposal) ? user.role === "accountant" : isManagementUser(user)))
+    .filter((user) => user.status === "active" && isProposalReviewer(user, proposal))
     .map(getAttendanceUserKey));
   const devices = getPushDevices().filter((device) => reviewerIds.has(device.userId));
   if (!devices.length) {
@@ -1224,7 +1261,9 @@ async function sendProposalCreatedPush(proposal) {
   const isLeaveProposal = proposal.type === "leave";
   const isUnauthorizedLeaveProposal = proposal.type === "unauthorized-leave";
   const flowLabel = proposal.type === "payment" ? getPaymentFlow(proposal) === "accountant" ? "thanh toán (Kế toán)" : "thanh toán (CEO)" : "nhân sự";
-  const body = isAccountingHandoff
+  const body = proposal.reviewStage === "ceo" && proposal.forwardedToCeoAt
+    ? `HCNS đã chuyển đề xuất của ${proposal.userName || "Nhân viên"} đến CEO.`
+    : isAccountingHandoff
     ? "Đề xuất thanh toán đã được CEO/Admin duyệt. Vui lòng xác nhận."
     : isDirectAccountantProposal
       ? `${proposal.userName || "Nhân viên"} vừa gửi đề xuất thanh toán trực tiếp đến Kế toán.`
@@ -1647,7 +1686,7 @@ function serveNotifications(req, res) {
     const latestPending = pendingList.map((user) => user.createdAt || user.updatedAt || "").sort().pop();
     if (pendingUsers) items.push({ id: "pending-users", kind: "action", count: pendingUsers, time: latestPending || null, title: "Tài khoản mới chờ duyệt", text: `${pendingUsers} tài khoản đang chờ phê duyệt.`, url: "/user-management.html" });
   }
-  const reviewQueue = isManagementUser(currentUser) ? proposals.filter(needsManagementReview) : currentUser.role === "accountant" ? proposals.filter((proposal) => needsAccountingReview(proposal) || needsChiefAccountantReview(proposal)) : [];
+  const reviewQueue = proposals.filter((proposal) => isProposalReviewer(currentUser, proposal));
   reviewQueue.slice(0, 10).forEach((proposal) => items.push({
     id: `review-${proposal.id}`,
     time: proposal.updatedAt || proposal.createdAt || null,
@@ -1822,9 +1861,7 @@ function renderEvidenceImages(base64, mime, { timeoutMs = 45000 } = {}) {
 }
 
 async function sendZaloReviewNotification(proposal, { managementApproval = false } = {}) {
-  const reviewers = [...users.values()].filter((user) => user.status === "active" && (
-    needsAccountingReview(proposal) || needsChiefAccountantReview(proposal) ? user.role === "accountant" : isManagementUser(user)
-  ));
+  const reviewers = [...users.values()].filter((user) => user.status === "active" && isProposalReviewer(user, proposal));
   const text = getProposalZaloMessage(proposal, { managementApproval });
   const notifications = [];
   notifications.push(zaloClient.sendGroupMessage(text, { kind: proposal.type === "payment" ? "payment" : "general" }).then(() => sendZaloProposalImages(proposal)));
@@ -2043,7 +2080,7 @@ async function updateProposalStatus(req, res) {
       proposal.accountingRejectedBy = getAttendanceUserKey(currentUser);
       proposal.reviewedAt = now;
     } else {
-      if (!isManagementUser(currentUser) || !["approved", "rejected"].includes(payload.status)) return send(res, 403, "Bạn không có quyền xử lý đề xuất này.");
+      if (!isTopManagement(currentUser) || !["approved", "rejected"].includes(payload.status)) return send(res, 403, "Bạn không có quyền xử lý đề xuất này.");
       if (paymentFlow !== "ceo" || paymentStage !== "management") return send(res, 409, "Đề xuất này không còn ở bước duyệt của CEO/Admin.");
       const rejectionReason = String(payload.rejectionReason || "").trim().slice(0, 1000);
       proposal.managementReviewedAt = now;
@@ -2060,10 +2097,20 @@ async function updateProposalStatus(req, res) {
         movedToAccounting = true;
       }
     }
-  } else {
-    if (!isManagementUser(currentUser) && !(currentUser.role === "accountant" && isAccountingTeamProposal(proposal))) return send(res, 403, "Bạn không có quyền xử lý đề xuất này.");
-    if (! ["approved", "rejected"].includes(payload.status)) return send(res, 400, "Trạng thái đề xuất không hợp lệ.");
+  } else if (payload.action === "forward-ceo") {
     if (proposal.status !== "pending") return send(res, 409, "Đề xuất này đã được xử lý.");
+    if (!canForwardProposalToCeo(currentUser, proposal)) return send(res, 403, "Chỉ HCNS được chuyển đề xuất đang chờ HCNS đến CEO.");
+    proposal.reviewStage = "ceo";
+    proposal.forwardedToCeoAt = now;
+    proposal.forwardedToCeoBy = getAttendanceUserKey(currentUser);
+    fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+    publishProposalEvent(proposal);
+    sendProposalCreatedPush(proposal).catch((error) => console.error("Proposal forward-to-CEO push failed:", error));
+    return sendJson(res, 200, { proposal: attachments.withUrls(proposal), forwardedToCeo: true });
+  } else {
+    if (proposal.status !== "pending") return send(res, 409, "Đề xuất này đã được xử lý.");
+    if (!canDecideProposal(currentUser, proposal)) return send(res, 403, "Bạn không có quyền xử lý đề xuất này.");
+    if (! ["approved", "rejected"].includes(payload.status)) return send(res, 400, "Trạng thái đề xuất không hợp lệ.");
     const rejectionReason = String(payload.rejectionReason || "").trim().slice(0, 1000);
     if (payload.status === "rejected" && rejectionReason) proposal.rejectionReason = rejectionReason;
     proposal.status = payload.status;

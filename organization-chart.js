@@ -67,14 +67,14 @@ function updateUserProfile(user) {
   const emailElement = document.querySelector("[data-profile-email]");
   if (emailElement) emailElement.textContent = user.email || "";
   const roleElement = document.querySelector("[data-profile-role]");
-  if (roleElement) roleElement.textContent = user.role === "ceo" ? "CEO" : user.role === "admin" ? "Quản trị viên" : user.role === "accountant" ? "Kế toán trưởng" : user.role === "bookkeeper" ? "Kế toán" : user.role === "warehouse" ? "Vận hành kho" : user.role === "manager" ? "Quản lý cấp 1" : user.role === "production" ? "Sản xuất" : user.role === "hr" ? "Nhân sự" : "Nhân viên";
+  if (roleElement) roleElement.textContent = user.role === "ceo" ? "CEO" : user.role === "admin" ? "Quản trị viên" : user.role === "accountant" ? "Kế toán trưởng" : user.role === "bookkeeper" ? "Kế toán" : user.role === "warehouse" ? "Vận hành kho" : user.role === "manager" ? "Quản lý cấp 1" : user.role === "production" ? "Sản xuất" : user.role === "hr" ? "Hành chính nhân sự" : "Nhân viên";
   document.querySelectorAll("[data-user-role]").forEach((element) => {
-    element.textContent = user.role === "ceo" ? "CEO" : user.role === "admin" ? "Quản trị viên" : user.role === "accountant" ? "Kế toán trưởng" : user.role === "bookkeeper" ? "Kế toán" : user.role === "warehouse" ? "Vận hành kho" : user.role === "manager" ? "Quản lý cấp 1" : user.role === "production" ? "Sản xuất" : user.role === "hr" ? "Nhân sự" : "Nhân viên";
+    element.textContent = user.role === "ceo" ? "CEO" : user.role === "admin" ? "Quản trị viên" : user.role === "accountant" ? "Kế toán trưởng" : user.role === "bookkeeper" ? "Kế toán" : user.role === "warehouse" ? "Vận hành kho" : user.role === "manager" ? "Quản lý cấp 1" : user.role === "production" ? "Sản xuất" : user.role === "hr" ? "Hành chính nhân sự" : "Nhân viên";
   });
   document.querySelectorAll(".role-chip").forEach((button) => {
     const originalRole = button.dataset.role || button.textContent.trim();
     button.dataset.role = originalRole;
-    const currentLabel = user.role === "ceo" ? "CEO" : user.role === "admin" ? "Quản trị" : user.role === "accountant" ? "Kế toán trưởng" : user.role === "bookkeeper" ? "Kế toán" : user.role === "warehouse" ? "Vận hành kho" : user.role === "manager" ? "Quản lý cấp 1" : user.role === "production" ? "Sản xuất" : user.role === "hr" ? "Nhân sự" : "Nhân viên";
+    const currentLabel = user.role === "ceo" ? "CEO" : user.role === "admin" ? "Quản trị" : user.role === "accountant" ? "Kế toán trưởng" : user.role === "bookkeeper" ? "Kế toán" : user.role === "warehouse" ? "Vận hành kho" : user.role === "manager" ? "Quản lý cấp 1" : user.role === "production" ? "Sản xuất" : user.role === "hr" ? "Hành chính nhân sự" : "Nhân viên";
     const isCurrentRole = user.role === "ceo"
       ? originalRole === "CEO"
       : user.role === "admin"
@@ -1120,7 +1120,7 @@ Promise.all([fetch("/api/organization-chart", { cache: "no-store" }), fetch("/ap
     if (!chartResponse.ok || !meResponse.ok) throw new Error();
     const data = await chartResponse.json();
     const me = await meResponse.json();
-    isAdmin = me.user?.role === "admin" || me.user?.role === "ceo";
+    isAdmin = me.user?.role === "admin" || me.user?.role === "ceo" || me.user?.role === "hr";
     updateUserProfile(me.user);
     setAdminMenuVisibility(isAdmin);
     addRootButton.hidden = !isAdmin;
