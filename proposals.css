@@ -66,7 +66,7 @@
 .proposal-detail-status.is-pending { color: #996a06; }
 .proposal-detail-status.is-approved { color: #167247; }
 .proposal-detail-status.is-rejected, .proposal-detail-status.is-canceled { color: #a52f42; }
-.proposal-list-panel[hidden], .proposal-cards[hidden] { display: none; }
+.proposal-list-panel[hidden], .proposal-cards[hidden], .proposal-hero[hidden] { display: none; }
 .proposal-card-actions { position: absolute; top: 50%; right: 5%; z-index: 2; display: flex; align-items: center; gap: .55rem; width: auto; transform: translateY(-50%); }
 .proposal-cta { position: static; min-width: 178px; min-height: 47px; border: 1px solid #e6ab35; color: #173f78; background: linear-gradient(100deg, #ffd166, #f4b942); cursor: pointer; font: inherit; font-size: 1.3rem; font-weight: 800; transition: filter .15s ease; }
 .proposal-new-button { min-width: 110px; min-height: 47px; border: 1px solid #d9262e; border-radius: 7px; padding: 0 1rem; color: #fff; background: #e52b33; cursor: pointer; font: inherit; font-size: .85rem; font-weight: 800; white-space: nowrap; }

@@ -143,10 +143,21 @@ async function loadDocumentEmployee() {
 }
 loadDocumentEmployee();
 window.syncProposalDocument();
-// Deep link from the proposal choice page, e.g. proposals.html?type=schedule-change opens that form.
-const requestedProposalType = new URLSearchParams(location.search).get('type');
-if (requestedProposalType && categories[requestedProposalType]) {
-  document.querySelector(`.proposal-new-button[data-open-proposal="${requestedProposalType}"]`)?.click();
+// proposals.html?type=schedule-change is the "Đăng ký kế hoạch làm việc theo tuần" page: only the plan card lives there.
+// Plain proposals.html is the leave & hours page and hides the plan card.
+const isSchedulePage = new URLSearchParams(location.search).get('type') === 'schedule-change';
+document.querySelectorAll('.proposal-hero').forEach((card) => {
+  card.hidden = card.classList.contains('is-schedule') !== isSchedulePage;
+});
+if (isSchedulePage) {
+  const pageTitle = 'Đăng ký kế hoạch làm việc theo tuần';
+  document.title = `${pageTitle} - Quy Trình`;
+  const crumb = document.querySelector('.breadcrumbs strong');
+  if (crumb) crumb.textContent = pageTitle;
+  const heading = document.querySelector('.profile-page-heading h1');
+  if (heading) heading.textContent = pageTitle;
+  const intro = document.querySelector('.profile-page-heading p');
+  if (intro) intro.textContent = 'Lập kế hoạch: thời gian, địa điểm, nhân sự tham gia và thời gian về sớm, đi trễ của từng người.';
 }
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !modal.hidden && locationPermissionModal.hidden) closeModal();
