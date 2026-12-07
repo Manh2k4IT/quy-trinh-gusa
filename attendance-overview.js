@@ -465,11 +465,14 @@ function applySpecialAttendanceStatuses(usersToRender = users) {
 	const year = selectedDate.getFullYear();
 	const month = selectedDate.getMonth();
 	const visibleUsers = usersToRender.filter((user) => !search.value.trim() || user.name.toLowerCase().includes(search.value.trim().toLowerCase()));
+	const today = todayKey();
 	[...document.querySelectorAll('[data-attendance-overview] tr')].filter((row) => row.querySelector('.attendance-day')).forEach((row, rowIndex) => {
 		const user = visibleUsers[rowIndex];
 		if (!user) return;
 		for (const [date, record] of Object.entries(user.records || {})) {
 			const dateObject = new Date(`${date}T00:00:00`);
+			// An approved proposal for an upcoming day is kept, but it is only shown (and counted) once that day comes.
+			if (date > today) continue;
 			if (!date.startsWith(monthSelect.value) || (!dayStatuses.includes(record.status) && record.workMode !== 'online' && !['half-day-morning', 'half-day-afternoon'].includes(record.attendanceType))) continue;
 			if (record.checkIn && !record.checkOut && !record.halfDayApproved && !dayStatuses.includes(record.status)) continue;
 			if (record.checkIn && record.checkOut && record.workMode === 'online' && !['leave', 'unauthorized-leave', 'other'].includes(record.status) && !['half-day-morning', 'half-day-afternoon'].includes(record.attendanceType)) continue;
