@@ -19,7 +19,6 @@ const { createAttachmentStore } = require("./proposal-attachments");
 const { createProductionOrders } = require("./production-orders");
 const { createRecruitment } = require("./recruitment");
 const { createWorkReports } = require("./work-reports");
-const { createSoftwareImprovements } = require("./software-improvements");
 const { createDocuments } = require("./documents");
 const { createSalaries } = require("./salaries");
 
@@ -269,7 +268,6 @@ const serverOnlyScripts = new Set([
   "document-thumbnail-worker.js",
   "evidence-image-worker.js",
   "salaries.js",
-  "software-improvements.js",
 ]);
 
 function isPublicStaticPath(relativePath) {
@@ -626,9 +624,9 @@ function serveStatic(req, res) {
   const relativePath = requestPath === "/" ? "index.html" : requestPath.slice(1);
   const filePath = path.resolve(process.cwd(), relativePath);
   if (!filePath.startsWith(path.resolve(process.cwd()))) return send(res, 403, "Forbidden");
-  if (["attendance-network.json", "attendance-network.json.tmp", ...productionOrders.dataFiles, ...recruitment.dataFiles, ...documents.dataFiles, ...softwareImprovements.dataFiles].includes(path.basename(filePath).split(":")[0].toLowerCase())) return send(res, 403, "Forbidden");
+  if (["attendance-network.json", "attendance-network.json.tmp", ...productionOrders.dataFiles, ...recruitment.dataFiles, ...documents.dataFiles].includes(path.basename(filePath).split(":")[0].toLowerCase())) return send(res, 403, "Forbidden");
 
-  if (["production-files", "recruitment-files", "improvement-files"].includes(path.relative(process.cwd(), filePath).split(path.sep)[0])) return send(res, 403, "Forbidden");
+  if (["production-files", "recruitment-files"].includes(path.relative(process.cwd(), filePath).split(path.sep)[0])) return send(res, 403, "Forbidden");
   if (!isPublicStaticPath(path.relative(process.cwd(), filePath))) return send(res, 404, "Not found");
   const streamedExtension = path.extname(filePath).toLowerCase();
   const needsRewrite = streamedExtension === ".html" || requestPath === "/.well-known/assetlinks.json" || requestPath === "/firebase-messaging-sw.js";
@@ -1771,7 +1769,7 @@ const menuFeatures = {
   attendance: ["/attendance-choice.html", "/attendance.html"],
   "attendance-days": [],
   announcements: ["/announcements.html"],
-  proposals: ["/proposal-choice.html", "/proposals.html", "/payment-proposal.html", "/improvement.html"],
+  proposals: ["/proposal-choice.html", "/proposals.html", "/payment-proposal.html"],
   "work-report": ["/work-report.html"],
   reports: ["/report-choice.html", "/attendance-overview.html", "/proposal-report.html"],
 };
@@ -2014,7 +2012,6 @@ function serveNotifications(req, res) {
       });
     });
   items.push(...workReports.notificationsFor(currentUser));
-  items.push(...softwareImprovements.notificationsFor(currentUser));
   getAnnouncements()
     .filter((announcement) => Date.parse(announcement.createdAt) > since && announcement.authorId !== getAttendanceUserKey(currentUser))
     .slice(0, 10)
@@ -2236,7 +2233,6 @@ const kpiPercentFor = (userId, month) => {
 };
 const salaries = createSalaries({ dataPath, users, getCurrentUser, isManagementUser, sendJson, send, currentMonth: () => getLocalDateKey().slice(0, 7), kpiPercentFor });
 const workReports = createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, sendJson, send, getUserKey: getAttendanceUserKey, getLocalDateKey, getLocalMinutes, notify: sendUserNotification });
-const softwareImprovements = createSoftwareImprovements({ dataPath, users, getCurrentUser, sendJson, send, getUserKey: getAttendanceUserKey, notify: sendUserNotification });
 const documents = createDocuments({ dataPath, getCurrentUser, isManagementUser, sendJson, send, getUserKey: getAttendanceUserKey });
 // Reminds people who have not submitted a work report due today, an hour before its deadline.
 setInterval(() => { workReports.sendReminders().catch((error) => console.error("Work report reminders failed:", error.message)); }, 5 * 60 * 1000).unref();
@@ -3067,7 +3063,6 @@ const server = http.createServer(async (req, res) => {
     if (await recruitment.handle(req, res)) return;
     if (await workReports.handle(req, res)) return;
     if (await documents.handle(req, res)) return;
-    if (await softwareImprovements.handle(req, res)) return;
     if (await salaries.handle(req, res)) return;
     if (await recruitment.handlePublic(req, res)) return;
     if (req.method === "GET" && req.url === "/api/push/web-config") return serveFirebaseWebConfig(req, res);
@@ -3193,7 +3188,7 @@ const server = http.createServer(async (req, res) => {
         return redirect(res, `/auth/google?returnTo=${encodeURIComponent(`${requestUrl.pathname}${requestUrl.search}`)}`);
       }
     }
-    if (req.url === "/attendance-choice.html" || ["/report-choice.html", "/proposal-choice.html", "/process-choice.html", "/recruitment.html", "/documents.html", "/announcements.html", "/work-report.html", "/kpi.html", "/improvement.html"].includes(req.url.split("?")[0])) {
+    if (req.url === "/attendance-choice.html" || ["/report-choice.html", "/proposal-choice.html", "/process-choice.html", "/recruitment.html", "/documents.html", "/announcements.html", "/work-report.html", "/kpi.html"].includes(req.url.split("?")[0])) {
       const currentUser = getCurrentUser(req);
       if (!allowLocalDevAccess && (!currentUser || currentUser.status !== "active")) return redirect(res, "/");
     }

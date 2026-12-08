@@ -14,8 +14,6 @@
 body[data-theme="dark"] .attendance-choice-cover.is-online { background: linear-gradient(135deg, #1e2a3d, #1f2937); }
 .attendance-choice-grid.has-three { width: min(100%, 1180px); grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* Four cards sit two by two; when some are hidden the rest still fill the rows. */
-.attendance-choice-grid.has-four { width: min(100%, 1000px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.attendance-choice-improvement .attendance-choice-icon { color: #b45309; background: #fff4e0; }
 .attendance-choice-card { display: grid; min-height: 310px; align-content: start; justify-items: start; gap: 1rem; padding: clamp(1.4rem, 3vw, 2.2rem); border: 1px solid #e1e8e4; border-radius: 24px; color: inherit; background: rgba(255, 255, 255, .94); box-shadow: 0 14px 36px rgba(37, 54, 74, .08); text-decoration: none; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
 .attendance-choice-card[hidden] { display: none; }
 .attendance-choice-location { display: inline-flex; align-items: center; gap: .3rem; margin-top: -.4rem; padding: .25rem .7rem; border-radius: 999px; color: #0e6e5a; background: #e6f4ef; font-size: .85rem; font-weight: 700; }
