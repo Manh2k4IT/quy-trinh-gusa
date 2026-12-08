@@ -28,9 +28,9 @@ const isAccountingTeamReport = proposalUrl.get('type') === 'accounting-team';
 // Working-time plans only (e.g. a weekly livestream with members leaving early or coming late).
 const isScheduleReport = proposalUrl.get('type') === 'schedule-change';
 if (isScheduleReport) {
-  document.title = 'Báo cáo kế hoạch thay đổi giờ làm - Quy Trình';
-  document.querySelector('.breadcrumbs strong').textContent = 'Báo cáo kế hoạch thay đổi giờ làm';
-  document.querySelector('.profile-page-heading h1').textContent = 'Báo cáo kế hoạch thay đổi giờ làm';
+  document.title = 'Báo cáo kế hoạch làm việc theo tuần - Quy Trình';
+  document.querySelector('.breadcrumbs strong').textContent = 'Báo cáo kế hoạch làm việc theo tuần';
+  document.querySelector('.profile-page-heading h1').textContent = 'Báo cáo kế hoạch làm việc theo tuần';
   document.querySelector('.profile-page-heading p').textContent = 'Theo dõi kế hoạch thay đổi giờ làm của các bộ phận, gồm thành viên được về sớm hoặc đi trễ.';
   document.querySelector('.report-tabs')?.setAttribute('hidden', '');
   // Plans are only reported, never approved: no approval counts or status filter.

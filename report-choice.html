@@ -47,9 +47,16 @@
             <a class="attendance-choice-card" href="proposal-report.html?type=schedule-change" data-report-access="admin" data-report-key="schedule-change" hidden>
               <span class="report-unread-badge" data-report-unread hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg><span data-report-unread-count>0</span><span>Mới</span></span>
               <span class="attendance-choice-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="8" y="10" width="32" height="30" rx="3" /><path d="M8 19h32M16 6v8M32 6v8M24 25v6l4 3" /></svg></span>
-              <span class="attendance-choice-title">Báo cáo kế hoạch thay đổi giờ làm</span>
+              <span class="attendance-choice-title">Báo cáo kế hoạch làm việc theo tuần</span>
               <span class="attendance-choice-description">Theo dõi các kế hoạch cùng thành viên về sớm, đi trễ.</span>
               <span class="attendance-choice-action">Xem báo cáo <span aria-hidden="true">→</span></span>
+            </a>
+            <a class="attendance-choice-card attendance-choice-improvement" href="improvement.html?view=review" data-report-access="improvement" hidden>
+              <span class="report-unread-badge" data-improvement-unread hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg><span data-improvement-unread-count>0</span><span>Chờ duyệt</span></span>
+              <span class="attendance-choice-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 6a12 12 0 0 0-7 21.7V33h14v-5.3A12 12 0 0 0 24 6zM18 38h12M20 43h8M24 18v7M21 22h6" /></svg></span>
+              <span class="attendance-choice-title">Duyệt đề xuất cải tiến phần mềm</span>
+              <span class="attendance-choice-description">Xem đề xuất cải tiến của nhân viên, mức độ ưu tiên và duyệt hoặc từ chối.</span>
+              <span class="attendance-choice-action">Xem và duyệt <span aria-hidden="true">→</span></span>
             </a>
             <a class="attendance-choice-card" href="attendance-overview.html" data-report-access="admin" data-report-key="overview" hidden>
               <span class="report-unread-badge" data-report-unread hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg><span data-report-unread-count>0</span><span>Mới</span></span>
@@ -83,7 +90,8 @@
         </section>
       </main>
     </div>
-    <script src="admin-menu.js?v=20261207-plan-notify"></script>
+    <script src="admin-menu.js?v=20261208-improvements"></script>
     <script src="report-notifications.js?v=20261103-acct"></script>
+    <script src="improvement-badge.js?v=20261208-1"></script>
   </body>
 </html>

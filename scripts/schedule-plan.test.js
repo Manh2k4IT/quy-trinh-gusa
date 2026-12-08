@@ -213,14 +213,77 @@ test("each member picks one day in the plan's week, once, and cannot change it",
 
   const saved = await choose("employee", { adjustment: "early-leave", date: "2099-12-20", time: "15:00" });
   assert.equal(saved.status, 200);
-  assert.deepEqual({ ...(await saved.json()).assignment.choice, chosenAt: null }, { adjustment: "early-leave", date: "2099-12-20", time: "15:00", chosenAt: null });
+  assert.deepEqual({ ...(await saved.json()).assignment.choice, chosenAt: null }, { adjustment: "early-leave", date: "2099-12-20", time: "15:00", chosenAt: null, swappedWith: "" });
   assert.equal(await bell(), undefined);
 
   const again = await choose("employee", { adjustment: "late", date: "2099-12-15", time: "10:00" });
   assert.equal(again.status, 409);
   assert.match(await again.text(), /không thể đổi/);
   assert.equal((await mine("employee")).choice.date, "2099-12-20");
-  assert.deepEqual((await mine("employee")).members, [{ name: "employee", self: true, adjustment: "early-leave", date: "2099-12-20", time: "15:00" }]);
+  assert.deepEqual((await mine("employee")).members, [{ index: 0, name: "employee", self: true, adjustment: "early-leave", date: "2099-12-20", time: "15:00", canSwap: false }]);
+});
+
+test("two members trade their picked days only when the other one agrees", async () => {
+  const created = await call("/api/proposals", "admin", { ...planPayload(), subject: "Livestream đổi lịch", date: "2099-10-05" });
+  const { proposal } = await created.json();
+  const swap = (role, body) => call(`/api/proposals/${proposal.id}/plan-swap`, role, body);
+  const mine = async (role) => (await (await call("/api/plan-assignments", role)).json()).assignments.find((item) => item.id === proposal.id);
+  const bell = async () => (await (await call("/api/notifications", "admin")).json()).items.filter((item) => item.id.startsWith("plan-swap-"));
+
+  await call(`/api/proposals/${proposal.id}/plan-choice`, "employee", { adjustment: "early-leave", date: "2099-10-06", time: "16:00" });
+  const tooEarly = await swap("employee", { action: "request", member: 1 });
+  assert.equal(tooEarly.status, 409);
+  assert.match(await tooEarly.text(), /chưa chọn ngày/);
+  await call(`/api/proposals/${proposal.id}/plan-choice`, "admin", { adjustment: "late", date: "2099-10-08", time: "10:00" });
+
+  assert.equal((await mine("employee")).members.find((member) => member.index === 1).canSwap, true);
+  assert.equal((await swap("employee", { action: "request", member: 0 })).status, 400);
+  assert.equal((await swap("employee", { action: "request", member: 1 })).status, 200);
+  const again = await swap("employee", { action: "request", member: 1 });
+  assert.equal(again.status, 409);
+  assert.match(await again.text(), /chờ trả lời/);
+
+  const sent = (await mine("employee")).swaps.outgoing;
+  assert.deepEqual({ status: sent.status, toIndex: sent.toIndex }, { status: "pending", toIndex: 1 });
+  const [incoming] = (await mine("admin")).swaps.incoming;
+  assert.equal(incoming.fromName, "employee");
+  assert.equal(incoming.fromIndex, 0);
+  assert.deepEqual(incoming.receive, { adjustment: "early-leave", date: "2099-10-06", time: "16:00" });
+  assert.equal((await bell()).length, 1);
+
+  // Only the asked member answers; the asker can only cancel.
+  assert.equal((await swap("employee", { action: "accept", request: incoming.id })).status, 403);
+  const declined = await swap("admin", { action: "decline", request: incoming.id });
+  assert.equal(declined.status, 200);
+  assert.equal((await mine("employee")).swaps.outgoing.status, "declined");
+  assert.equal((await mine("employee")).choice.date, "2099-10-06");
+  assert.equal((await bell()).length, 0);
+  assert.equal((await swap("admin", { action: "accept", request: incoming.id })).status, 409);
+
+  await swap("employee", { action: "request", member: 1 });
+  const cancelId = (await mine("employee")).swaps.outgoing.id;
+  assert.equal((await swap("admin", { action: "cancel", request: cancelId })).status, 403);
+  assert.equal((await swap("employee", { action: "cancel", request: cancelId })).status, 200);
+  assert.equal((await mine("employee")).swaps.outgoing, null);
+
+  await swap("employee", { action: "request", member: 1 });
+  const [request] = (await mine("admin")).swaps.incoming;
+  const accepted = await swap("admin", { action: "accept", request: request.id });
+  assert.equal(accepted.status, 200);
+  const adminNow = (await accepted.json()).assignment.choice;
+  assert.deepEqual({ adjustment: adminNow.adjustment, date: adminNow.date, time: adminNow.time, swappedWith: adminNow.swappedWith }, { adjustment: "early-leave", date: "2099-10-06", time: "16:00", swappedWith: "employee" });
+  const employeeNow = (await mine("employee")).choice;
+  assert.deepEqual({ adjustment: employeeNow.adjustment, date: employeeNow.date, time: employeeNow.time }, { adjustment: "late", date: "2099-10-08", time: "10:00" });
+  assert.equal((await mine("employee")).swaps.outgoing, null);
+});
+
+test("a day that has passed cannot be traded", async () => {
+  const created = await call("/api/proposals", "admin", { ...planPayload(), subject: "Livestream cũ", date: "2020-02-03" });
+  const { proposal } = await created.json();
+  const assignment = (await (await call("/api/plan-assignments", "employee")).json()).assignments.find((item) => item.id === proposal.id);
+  assert.ok(assignment.members.every((member) => !member.canSwap));
+  const response = await call(`/api/proposals/${proposal.id}/plan-swap`, "employee", { action: "request", member: 1 });
+  assert.equal(response.status, 409);
 });
 
 test("a plan waits for its members and reaches managers only once everyone has picked", async () => {

@@ -548,7 +548,7 @@ function initializeNotificationCenter(user) {
     document.dispatchEvent(new CustomEvent('gusa:notifications', { detail: { items } }));
   };
   // Mục menu nhận chấm đỏ theo trang mà thông báo dẫn tới (việc sản xuất đã có chấm riêng ở menu Quy Trình).
-  const menuTargets = { '/announcements.html': 'announcements.html', '/user-management.html': 'user-management.html', '/recruitment.html': 'recruitment.html', '/proposals.html': 'proposal-choice.html', '/payment-proposal.html': 'proposal-choice.html' };
+  const menuTargets = { '/announcements.html': 'announcements.html', '/user-management.html': 'user-management.html', '/recruitment.html': 'recruitment.html', '/proposals.html': 'proposal-choice.html', '/payment-proposal.html': 'proposal-choice.html', '/improvement.html': 'proposal-choice.html' };
   const renderMenuBadges = (unread) => {
     const totals = {};
     unread.forEach((item) => {
@@ -840,9 +840,10 @@ if (sidebarScroll) {
     if (!href || href === '#') return;
     const url = new URL(href, window.location.href);
     const attendanceSectionMatch = href === 'attendance-choice.html' && currentPath === 'attendance.html' && currentQuery !== '?view=days';
-    const reportSectionMatch = href === 'report-choice.html' && ['attendance-overview.html', 'proposal-report.html'].includes(currentPath);
+    const improvementReview = currentPath === 'improvement.html' && new URLSearchParams(currentQuery).get('view') === 'review';
+    const reportSectionMatch = href === 'report-choice.html' && (['attendance-overview.html', 'proposal-report.html'].includes(currentPath) || improvementReview);
     const processSectionMatch = href === 'process-choice.html' && currentPath === 'production.html';
-    const proposalSectionMatch = href === 'proposal-choice.html' && ['proposals.html', 'payment-proposal.html'].includes(currentPath);
+    const proposalSectionMatch = href === 'proposal-choice.html' && ['proposals.html', 'payment-proposal.html', 'improvement.html'].includes(currentPath) && !improvementReview;
     const samePath = url.pathname.split('/').pop() === currentPath || attendanceSectionMatch || reportSectionMatch || proposalSectionMatch || processSectionMatch;
     const sameQuery = url.search === currentQuery || attendanceSectionMatch || reportSectionMatch || proposalSectionMatch || processSectionMatch;
     const targetHash = url.hash || '';
@@ -915,7 +916,9 @@ if (sidebarScroll) {
       sidebarScroll.querySelector('[data-salary-menu]').hidden = !isAdmin;
       document.querySelectorAll('[data-report-access]').forEach((card) => {
         // HCNS sees every report except the payment and accounting-team ones.
-        card.hidden = ['payment', 'accounting-team'].includes(card.dataset.reportAccess) ? !((isAdmin && user?.role !== 'hr') || isAccountant) : !isAdmin;
+        // Software improvement suggestions are approved by Admin/CEO only.
+        card.hidden = card.dataset.reportAccess === 'improvement' ? !['admin', 'ceo'].includes(user?.role)
+          : ['payment', 'accounting-team'].includes(card.dataset.reportAccess) ? !((isAdmin && user?.role !== 'hr') || isAccountant) : !isAdmin;
       });
       const reportStatus = document.querySelector('[data-report-choice-status]');
       if (reportStatus) {

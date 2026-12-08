@@ -175,6 +175,93 @@
 .plan-assignment-filter span { color: #5b6b7f; font-size: .76rem; padding-bottom: .5rem; }
 .plan-assignment-empty { margin: 0; color: #5b6b7f; font-size: .8rem; }
 @media (max-width: 700px) { .plan-assignment-form { grid-template-columns: 1fr; } }
+/* Weekly plan page (proposals.html?type=schedule-change): actions in the heading, "Kế hoạch của tôi" as the main content. */
+.is-plan-page .profile-page-heading { align-items: center; flex-wrap: wrap; gap: 1rem 1.5rem; }
+.is-plan-page .profile-page-heading > div:first-child { flex: 1 1 24rem; min-width: 0; }
+body.is-plan-page .proposal-content .plan-page-actions { position: relative; z-index: 1; display: flex; flex: 0 0 auto; flex-direction: row-reverse; flex-wrap: nowrap; gap: .6rem; width: auto; margin: 0; padding: 0; border: 0; }
+body .proposal-content .plan-page-actions .proposal-new-button, body .proposal-content .plan-page-actions .proposal-cta { flex: 0 0 auto; padding: .65rem 1.2rem; white-space: nowrap; }
+body .proposal-content .plan-page-actions .proposal-new-button::before { content: "+"; margin-right: .4rem; font-weight: 700; }
+.plan-page-guidance { margin-top: .5rem; }
+.is-plan-page .plan-page-guidance summary { color: var(--appearance-accent-text, var(--navy)); font-size: .82rem; }
+body[data-theme="dark"].is-plan-page .plan-page-guidance summary { color: #c4dcf3; }
+body .proposal-content .plan-page-guidance .proposal-note { max-width: 46rem; margin-top: .4rem; font-size: .85rem; line-height: 1.6; }
+body .proposal-content .plan-page-guidance .proposal-note strong { display: none; }
+body .proposal-content .plan-page-guidance .proposal-note ul { margin: 0; }
+.is-plan-page .plan-assignments { margin-top: 1.25rem; border-radius: 16px; padding: 1.3rem 1.5rem 1.5rem; box-shadow: 0 8px 22px rgba(31, 50, 75, .06); }
+.is-plan-page .plan-assignments h2 { font-size: 1.15rem; }
+.is-plan-page .plan-assignments header p.plan-assignments-hint { margin-top: .35rem; max-width: 60rem; font-size: .8rem; line-height: 1.55; }
+.plan-assignments-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1rem; border-bottom: 1px solid #e6ecf3; padding-bottom: 1rem; }
+.plan-assignments-toolbar[hidden] { display: none; }
+.plan-assignment-tabs { display: inline-flex; flex-wrap: wrap; gap: .2rem; border-radius: 10px; padding: .25rem; background: #f1f5fa; }
+.plan-assignment-tabs button { display: inline-flex; align-items: center; gap: .4rem; border: 0; border-radius: 8px; padding: .45rem .8rem; color: #5b6b7f; background: transparent; font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; }
+.plan-assignment-tabs button:hover { color: var(--ink); }
+.plan-assignment-tabs button[aria-pressed="true"] { color: var(--ink); background: #fff; box-shadow: 0 1px 3px rgba(31, 50, 75, .14); }
+.plan-assignment-tabs span { min-width: 1.35rem; border-radius: 999px; padding: .05rem .4rem; color: #475569; background: #e2e8f0; font-size: .7rem; text-align: center; }
+.plan-assignment-tabs span:empty { display: none; }
+.plan-assignment-tabs [data-plan-tab="pending"] span:not(.is-zero) { color: #fff; background: #5b4aa8; }
+/* One date-range field: calendar icon, from → to, and a clear button inside. */
+.plan-assignments-toolbar .plan-assignment-filter { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: .35rem; margin-top: 0; border: 1px solid #d6dfeb; border-radius: 10px; padding: .3rem .45rem .3rem .7rem; background: #fff; transition: border-color .15s, box-shadow .15s; }
+.plan-assignments-toolbar .plan-assignment-filter:hover { border-color: #b9c8da; }
+.plan-assignments-toolbar .plan-assignment-filter:focus-within { border-color: var(--navy); box-shadow: 0 0 0 3px rgba(23, 63, 120, .12); }
+.plan-assignments-toolbar .plan-assignment-filter.is-active { border-color: #9fb4cf; background: #f7faff; }
+.plan-filter-icon { flex: 0 0 auto; width: 1.05rem; height: 1.05rem; fill: none; stroke: #7a8aa0; stroke-width: 1.8; stroke-linecap: round; }
+.plan-assignment-filter.is-active .plan-filter-icon { stroke: var(--navy); }
+.plan-assignments-toolbar .plan-assignment-filter label { display: inline-flex; align-items: center; gap: .3rem; color: #8a96a8; font-size: .76rem; font-weight: 600; }
+.plan-assignments-toolbar .plan-assignment-filter span { padding: 0; }
+.plan-assignments-toolbar .plan-assignment-filter input { width: 7.6rem; border: 0; border-radius: 6px; padding: .3rem .25rem; color: #8a96a8; background: transparent; font: inherit; font-size: .8rem; font-weight: 600; letter-spacing: 0; text-transform: none; cursor: pointer; }
+.plan-assignments-toolbar .plan-assignment-filter input.has-value { color: var(--ink); }
+.plan-assignments-toolbar .plan-assignment-filter input:hover { background: #f1f5fa; }
+.plan-assignments-toolbar .plan-assignment-filter input:focus { outline: none; background: #eef3fa; }
+.plan-assignments-toolbar .plan-assignment-filter input::-webkit-calendar-picker-indicator { margin-left: .15rem; opacity: .45; cursor: pointer; }
+.plan-assignments-toolbar .plan-assignment-filter input:hover::-webkit-calendar-picker-indicator { opacity: .8; }
+.plan-filter-arrow { color: #a3afbf; font-size: .85rem; }
+.plan-assignments-toolbar .plan-assignment-filter button { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 0; border-radius: 50%; padding: 0; color: #5b6b7f; background: #e6ecf3; font-size: 1rem; line-height: 1; cursor: pointer; }
+.plan-assignments-toolbar .plan-assignment-filter button:hover { color: #fff; background: #b42318; }
+.plan-assignments-toolbar .plan-assignment-filter button[hidden] { display: none; }
+body[data-theme="dark"] .plan-assignments-toolbar .plan-assignment-filter { border-color: #454c57; background: transparent; }
+body[data-theme="dark"] .plan-assignments-toolbar .plan-assignment-filter input { color-scheme: dark; }
+.is-plan-page .plan-assignment-list { margin-top: 1rem; }
+.is-plan-page .plan-assignment { border-left: 4px solid #c9d3e0; background: #fff; }
+.is-plan-page .plan-assignment.is-pending { border-left-color: #5b4aa8; background: #fbfaff; }
+.is-plan-page .plan-assignment.is-chosen { border-left-color: #2f9e5b; }
+.is-plan-page .plan-assignment.is-expired { border-left-color: #b8c2cf; }
+/* Trading days between plan members. */
+.is-plan-page .plan-assignment-locked { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; }
+.plan-assignment-locked small { color: #3f7a55; font-weight: 600; }
+.plan-swap-open { border: 1px solid #b9dcc6; border-radius: 7px; padding: .3rem .7rem; color: #1d6b3a; background: #fff; font: inherit; font-size: .76rem; font-weight: 700; cursor: pointer; }
+.plan-swap-open:hover { background: #f1faf4; }
+.plan-swap-status { margin: 0; color: #5b6b7f; font-size: .76rem; }
+.plan-swap-status:empty { display: none; }
+.plan-member-choice { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .3rem .6rem; }
+.plan-swap-button { border: 1px solid #d6dfeb; border-radius: 6px; padding: .15rem .55rem; color: #5b4aa8; background: #fff; font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; }
+.plan-swap-button:hover { border-color: #5b4aa8; background: #f6f4ff; }
+.plan-swap-tag { border-radius: 999px; padding: .1rem .5rem; color: #8a5a00; background: #fff3d6; font-size: .7rem; font-weight: 700; }
+.plan-swap-tag.is-asking { color: #5b4aa8; background: #eeeaff; }
+.plan-assignment-members li .plan-swap-confirm { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; margin-top: .35rem; border-radius: 6px; padding: .45rem .6rem; color: var(--ink); background: #f6f4ff; font-weight: 400; }
+.plan-assignment-members li .plan-swap-confirm[hidden] { display: none; }
+.plan-swap-confirm span:last-child { display: inline-flex; gap: .4rem; }
+.plan-swap-confirm button, .plan-swap-incoming button, .plan-swap-outgoing button { border: 1px solid #d6dfeb; border-radius: 7px; padding: .35rem .8rem; color: var(--ink); background: #fff; font: inherit; font-size: .76rem; font-weight: 700; cursor: pointer; }
+.plan-swap-confirm button:first-child, .plan-swap-incoming button:first-child { border-color: #5b4aa8; color: #fff; background: #5b4aa8; }
+.plan-swap-confirm button:disabled, .plan-swap-incoming button:disabled, .plan-swap-outgoing button:disabled, .plan-swap-button:disabled, .plan-swap-open:disabled { opacity: .6; cursor: wait; }
+.plan-swap-incoming { display: grid; gap: .45rem; border: 1px solid #d9d2f5; border-radius: 10px; padding: .75rem .9rem; background: #f6f4ff; }
+.plan-swap-incoming p { margin: 0; color: var(--ink); font-size: .84rem; }
+.plan-swap-incoming ul { display: grid; gap: .2rem; margin: 0; padding-left: 1.1rem; color: #4a5a6e; font-size: .8rem; }
+.plan-swap-incoming div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.plan-swap-outgoing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; margin: 0; border-radius: 8px; padding: .5rem .7rem; color: #8a5a00; background: #fff8e6; font-size: .8rem; }
+.plan-swap-outgoing.is-declined { color: #8a2c22; background: #fdeceb; }
+.is-plan-page .plan-assignment.has-swap-request { box-shadow: 0 0 0 2px #d9d2f5; }
+@media (max-width: 700px) {
+  body.is-plan-page .proposal-content .plan-page-actions { width: 100%; }
+  body .proposal-content .plan-page-actions .proposal-new-button, body .proposal-content .plan-page-actions .proposal-cta { flex: 1 1 0; }
+  .is-plan-page .plan-assignments { padding: 1.1rem 1rem 1.2rem; }
+  .plan-assignments-toolbar { flex-direction: column; align-items: stretch; }
+  .plan-assignments-toolbar .plan-assignment-filter { justify-content: space-between; }
+  .plan-assignments-toolbar .plan-assignment-filter label span { display: none; }
+  .plan-assignments-toolbar .plan-assignment-filter input { width: auto; min-width: 0; flex: 1; }
+  .plan-assignments-toolbar .plan-assignment-filter label { flex: 1; min-width: 0; }
+  .plan-assignment-tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .plan-assignment-tabs button { flex: 0 0 auto; }
+}
 @media (max-width: 760px) { .proposal-content { padding: 1.2rem 1rem 2rem; } .proposal-grid { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .proposal-hero { display: flex; min-height: 0; flex-direction: column; align-items: stretch; gap: .7rem; padding: 4.2rem 1rem 1rem; } .proposal-ribbon { max-width: calc(100% - .5rem); padding-left: .8rem; padding-right: 1.7rem; font-size: .98rem; } .proposal-note { width: 100%; font-size: .68rem; } .proposal-card-actions { position: relative; top: auto; right: auto; bottom: auto; width: 100%; margin-top: 0; transform: none; } .proposal-cta { flex: 1; min-width: 0; min-height: 42px; font-size: .82rem; } }
 @media (max-width: 600px) {

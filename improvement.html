@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Đề xuất cải tiến phần mềm - Quy Trình</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="management.css?v=20261105-5" />
+    <link rel="stylesheet" href="improvement.css?v=20261208-4" />
+  </head>
+  <body>
+    <div class="mobile-menu-backdrop" data-mobile-menu-backdrop hidden></div>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="sidebar-brand"><div class="mini-logo"><img src="logo1.jpg" alt="" /></div><span>Gusa - Quy Trình</span><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-label="Thu gọn menu"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="15" rx="3" /><path d="M9.5 4.5v15" /><path class="sidebar-toggle-arrow" d="m15.5 10-2 2 2 2" /></svg></button></div>
+        <div class="sidebar-scroll"></div>
+        <div class="sidebar-account"><div class="avatar" data-user-avatar>B</div><div><strong data-user-name>Đang tải...</strong><small data-user-role></small></div><a class="sidebar-logout" href="/auth/logout">Đăng xuất</a></div>
+      </aside>
+      <main class="workspace">
+        <header class="topbar"><button class="mobile-menu-toggle" type="button" data-mobile-menu-toggle aria-label="Mở menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button><div class="breadcrumbs"><span>Gusa - Quy Trình</span><span class="crumb-separator">/</span><strong>Đề xuất cải tiến phần mềm</strong></div><div class="top-actions"><div class="role-switch" aria-label="Vai trò"><button class="role-chip" type="button">Quản trị</button><button class="role-chip" type="button">Nhân viên</button></div><button class="top-avatar" type="button" data-top-avatar aria-label="Tài khoản">B</button></div></header>
+        <section class="improvement-page" data-improvement-root>
+          <div class="improvement-heading">
+            <div>
+              <span class="improvement-eyebrow" data-improvement-eyebrow>BIỂU MẪU</span>
+              <h1 data-improvement-title>Đề xuất cải tiến phần mềm</h1>
+              <p data-improvement-intro>Gặp lỗi, chỗ bất tiện hay muốn thêm chức năng? Mô tả rõ hiện trạng, mong muốn và mức ảnh hưởng để Admin/CEO đánh giá có nên cải tiến.</p>
+            </div>
+            <button class="improvement-primary" type="button" data-open-improvement>+ Gửi đề xuất cải tiến</button>
+          </div>
+          <p class="improvement-page-status" data-improvement-status role="status"></p>
+          <section class="improvement-panel">
+            <div class="improvement-toolbar">
+              <h2 data-improvement-list-title>Đề xuất của tôi</h2>
+              <div class="improvement-tabs" role="group" aria-label="Lọc theo trạng thái" data-improvement-tabs>
+                <button type="button" data-tab="pending" aria-pressed="true">Chờ duyệt <span>0</span></button>
+                <button type="button" data-tab="approved" aria-pressed="false">Đã duyệt <span>0</span></button>
+                <button type="button" data-tab="rejected" aria-pressed="false">Từ chối <span>0</span></button>
+                <button type="button" data-tab="all" aria-pressed="false">Tất cả <span>0</span></button>
+              </div>
+              <label class="improvement-sort" hidden>Sắp xếp<select data-improvement-sort><option value="priority">Ưu tiên cao trước</option><option value="newest">Mới nhất</option></select></label>
+            </div>
+            <div class="improvement-list" data-improvement-list><p class="improvement-empty">Đang tải...</p></div>
+          </section>
+        </section>
+      </main>
+    </div>
+    <dialog class="improvement-dialog" data-improvement-dialog aria-labelledby="improvement-form-title">
+      <form novalidate>
+        <header><h2 id="improvement-form-title">Gửi đề xuất cải tiến phần mềm</h2><button type="button" data-close-improvement aria-label="Đóng">×</button></header>
+        <p class="improvement-form-intro">Càng cụ thể, Admin/CEO càng dễ quyết định. Mục có dấu * là bắt buộc.</p>
+        <fieldset>
+          <legend>1. Đề xuất về việc gì?</legend>
+          <label>Tên ngắn gọn *<input name="title" maxlength="120" required placeholder="VD: Xuất bảng công ra Excel" /></label>
+          <label>Chức năng liên quan *<select name="area" required></select></label>
+          <div class="improvement-field"><span>Loại đề xuất *</span><div class="improvement-chips" data-chips="kind"></div></div>
+        </fieldset>
+        <fieldset>
+          <legend>2. Hiện trạng</legend>
+          <label><span><span data-label="current">Hiện tại bạn đang làm thế nào, vướng ở đâu?</span> *</span><textarea name="current" rows="3" maxlength="2000" required></textarea></label>
+          <label><span data-label="example">Ví dụ cụ thể</span><textarea name="example" rows="2" maxlength="2000"></textarea></label>
+          <label>Hiện đang xử lý tạm bằng cách nào?<textarea name="workaround" rows="2" maxlength="1000" placeholder="VD: Nhờ kế toán tổng hợp tay rồi gửi qua Zalo."></textarea></label>
+        </fieldset>
+        <fieldset>
+          <legend>3. Mong muốn</legend>
+          <label>Bạn muốn phần mềm thay đổi thế nào? *<textarea name="desired" rows="3" maxlength="2000" required placeholder="VD: Có nút “Xuất Excel” ở Tổng quan nhân sự, chọn tháng rồi tải về."></textarea></label>
+          <div class="improvement-field">
+            <span>Bản phác thảo / file mẫu *</span>
+            <small class="improvement-field-hint">Phác thảo giao diện (vẽ tay rồi chụp lại cũng được), file Excel có sẵn các cột mong muốn, mẫu báo cáo, mẫu in… Tối đa 3 file, mỗi file 5MB.</small>
+            <div class="improvement-file-list" data-file-list></div>
+            <label class="improvement-dropzone" data-file-pick>
+              <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,.pdf,.xlsx,.xls,.csv,.docx,.doc,.pptx,.ppt,.txt" data-file-input />
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4" /><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>
+              <b>Kéo thả file vào đây hoặc bấm để chọn</b>
+              <small>Ảnh · PDF · Excel · CSV · Word · PowerPoint · TXT</small>
+            </label>
+          </div>
+          <label>Nếu được cải tiến, công việc tốt hơn ra sao? *<textarea name="benefit" rows="2" maxlength="1000" required placeholder="VD: Tiết kiệm khoảng 3 giờ mỗi tháng, không còn sai sót khi chép số."></textarea></label>
+        </fieldset>
+        <fieldset>
+          <legend>4. Mức độ ảnh hưởng</legend>
+          <div class="improvement-field"><span>Ai bị ảnh hưởng? *</span><div class="improvement-chips" data-chips="reach"></div></div>
+          <div class="improvement-field"><span>Bạn gặp việc này bao lâu một lần? *</span><div class="improvement-chips" data-chips="frequency"></div></div>
+          <div class="improvement-field"><span>Mức ảnh hưởng *</span><div class="improvement-chips" data-chips="impact"></div></div>
+          <label class="improvement-minutes">Mỗi lần mất khoảng<input name="minutesLost" type="number" min="1" max="600" step="1" inputmode="numeric" placeholder="15" />phút</label>
+          <div class="improvement-field"><span>Mức cần gấp</span><div class="improvement-chips" data-chips="urgency"></div></div>
+        </fieldset>
+        <fieldset>
+          <legend>5. Ảnh chụp màn hình hiện trạng <small>(không bắt buộc, tối đa 3 ảnh)</small></legend>
+          <div class="improvement-image-list" data-image-list></div>
+          <label class="improvement-image-pick" data-image-pick><input type="file" accept="image/*" multiple data-image-input hidden />+ Thêm ảnh chụp màn hình</label>
+        </fieldset>
+        <footer><p data-form-status role="status"></p><button type="button" class="is-quiet" data-close-improvement>Hủy</button><button type="submit" class="improvement-primary">Gửi đề xuất</button></footer>
+      </form>
+    </dialog>
+    <script src="improvement.js?v=20261208-2"></script>
+    <script src="admin-menu.js?v=20261208-improvements"></script>
+  </body>
+</html>

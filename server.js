@@ -19,6 +19,7 @@ const { createAttachmentStore } = require("./proposal-attachments");
 const { createProductionOrders } = require("./production-orders");
 const { createRecruitment } = require("./recruitment");
 const { createWorkReports } = require("./work-reports");
+const { createSoftwareImprovements } = require("./software-improvements");
 const { createDocuments } = require("./documents");
 const { createSalaries } = require("./salaries");
 
@@ -268,6 +269,7 @@ const serverOnlyScripts = new Set([
   "document-thumbnail-worker.js",
   "evidence-image-worker.js",
   "salaries.js",
+  "software-improvements.js",
 ]);
 
 function isPublicStaticPath(relativePath) {
@@ -624,9 +626,9 @@ function serveStatic(req, res) {
   const relativePath = requestPath === "/" ? "index.html" : requestPath.slice(1);
   const filePath = path.resolve(process.cwd(), relativePath);
   if (!filePath.startsWith(path.resolve(process.cwd()))) return send(res, 403, "Forbidden");
-  if (["attendance-network.json", "attendance-network.json.tmp", ...productionOrders.dataFiles, ...recruitment.dataFiles, ...documents.dataFiles].includes(path.basename(filePath).split(":")[0].toLowerCase())) return send(res, 403, "Forbidden");
+  if (["attendance-network.json", "attendance-network.json.tmp", ...productionOrders.dataFiles, ...recruitment.dataFiles, ...documents.dataFiles, ...softwareImprovements.dataFiles].includes(path.basename(filePath).split(":")[0].toLowerCase())) return send(res, 403, "Forbidden");
 
-  if (["production-files", "recruitment-files"].includes(path.relative(process.cwd(), filePath).split(path.sep)[0])) return send(res, 403, "Forbidden");
+  if (["production-files", "recruitment-files", "improvement-files"].includes(path.relative(process.cwd(), filePath).split(path.sep)[0])) return send(res, 403, "Forbidden");
   if (!isPublicStaticPath(path.relative(process.cwd(), filePath))) return send(res, 404, "Not found");
   const streamedExtension = path.extname(filePath).toLowerCase();
   const needsRewrite = streamedExtension === ".html" || requestPath === "/.well-known/assetlinks.json" || requestPath === "/firebase-messaging-sw.js";
@@ -1090,10 +1092,49 @@ function planAssignmentOf(proposal, user) {
     location: proposal.plan.location,
     workStart: proposal.plan.workStart || "08:30",
     workEnd: proposal.plan.workEnd || "17:30",
-    choice: member.adjustment ? { adjustment: member.adjustment, date: member.date, time: member.time, chosenAt: member.chosenAt || null } : null,
+    choice: member.adjustment ? { adjustment: member.adjustment, date: member.date, time: member.time, chosenAt: member.chosenAt || null, swappedWith: member.swappedWith || "" } : null,
     // Everyone in the plan and what they picked, so members can see who leaves early / comes late on which day.
-    members: proposal.plan.members.map((item) => ({ name: item.name, self: item.id === user.id, adjustment: item.adjustment || "", date: item.date || "", time: item.time || "" })),
+    // index names a member for a swap request; canSwap says whether the viewer may ask to trade days with them.
+    members: proposal.plan.members.map((item, index) => ({
+      index,
+      name: item.name,
+      self: item.id === user.id,
+      adjustment: item.adjustment || "",
+      date: item.date || "",
+      time: item.time || "",
+      canSwap: item.id !== user.id && planDayOpen(member) && planDayOpen(item) && !samePlanChoice(planChoiceOf(member), planChoiceOf(item)),
+    })),
+    swaps: planSwapsOf(proposal, user),
   };
+}
+
+// Two members of a plan may trade their saved picks when both agree: one asks, the other accepts or declines.
+// The whole pick (về sớm/đi trễ, day and time) changes hands. Trading stays open while the plan is collecting
+// or reported, and only while neither of the two days has passed.
+const planChoiceOf = (member) => ({ adjustment: member.adjustment || "", date: member.date || "", time: member.time || "" });
+const samePlanChoice = (first, second) => first.adjustment === second.adjustment && first.date === second.date && first.time === second.time;
+const planDayOpen = (member) => Boolean(member?.adjustment) && member.date >= getLocalDateKey();
+const planSwapDeclinedShownDays = 3;
+
+function livePlanSwaps(proposal) {
+  const today = getLocalDateKey();
+  return (proposal.plan.swapRequests || []).filter((request) => request.status === "pending" && request.fromChoice.date >= today && request.toChoice.date >= today);
+}
+
+function planSwapsOf(proposal, user) {
+  const members = proposal.plan.members;
+  const nameOf = (id) => members.find((item) => item.id === id)?.name || "";
+  const incoming = livePlanSwaps(proposal)
+    .filter((request) => request.toId === user.id)
+    .map((request) => ({ id: request.id, fromIndex: members.findIndex((item) => item.id === request.fromId), fromName: nameOf(request.fromId), give: request.toChoice, receive: request.fromChoice, createdAt: request.createdAt }));
+  const latest = (proposal.plan.swapRequests || []).filter((request) => request.fromId === user.id).at(-1);
+  let outgoing = null;
+  if (latest && livePlanSwaps(proposal).includes(latest)) {
+    outgoing = { id: latest.id, status: "pending", toIndex: members.findIndex((item) => item.id === latest.toId), toName: nameOf(latest.toId) };
+  } else if (latest?.status === "declined" && Date.now() - Date.parse(latest.respondedAt) < planSwapDeclinedShownDays * 86400000) {
+    outgoing = { id: latest.id, status: "declined", toIndex: members.findIndex((item) => item.id === latest.toId), toName: nameOf(latest.toId) };
+  }
+  return { incoming, outgoing };
 }
 
 const isPlanChoiceOpen = (proposal) => getLocalDateKey() <= proposal.date;
@@ -1161,6 +1202,73 @@ async function choosePlanAdjustment(req, res, proposalId) {
   fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
   if (submitted) announceSubmittedPlan(proposal);
   else publishProposalEvent(proposal);
+  sendJson(res, 200, { assignment: planAssignmentOf(proposal, currentUser) });
+}
+
+async function handlePlanSwap(req, res, proposalId) {
+  const currentUser = getCurrentUser(req);
+  if (!currentUser || currentUser.status !== "active") return send(res, 403, "Forbidden");
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  let payload;
+  try { payload = JSON.parse(body || "{}"); } catch { return send(res, 400, "Dữ liệu không hợp lệ."); }
+  const proposals = getProposals();
+  const proposal = proposals.find((item) => item.id === proposalId);
+  if (!proposal || !isPlanMember(proposal, currentUser)) return send(res, 404, "Bạn không có trong kế hoạch này.");
+  const members = proposal.plan.members;
+  const me = members.find((item) => item.id === currentUser.id);
+  const requests = proposal.plan.swapRequests || (proposal.plan.swapRequests = []);
+  const now = new Date().toISOString();
+  const save = () => {
+    proposal.updatedAt = now;
+    fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+    publishProposalEvent(proposal);
+  };
+  const action = String(payload.action || "");
+  if (action === "request") {
+    const index = Number(payload.member);
+    const other = Number.isInteger(index) ? members[index] : null;
+    if (!other || other.id === me.id) return send(res, 400, "Vui lòng chọn người muốn đổi lịch.");
+    if (!me.adjustment) return send(res, 409, "Bạn cần chọn ngày của mình trước khi đổi.");
+    if (!other.adjustment) return send(res, 409, `${other.name} chưa chọn ngày.`);
+    if (!planDayOpen(me) || !planDayOpen(other)) return send(res, 409, "Không thể đổi lịch của ngày đã qua.");
+    if (samePlanChoice(planChoiceOf(me), planChoiceOf(other))) return send(res, 409, "Hai lịch giống nhau, không cần đổi.");
+    const live = livePlanSwaps(proposal);
+    if (live.some((request) => request.fromId === me.id)) return send(res, 409, "Bạn đang có một yêu cầu đổi lịch chờ trả lời. Hãy hủy yêu cầu đó trước.");
+    if (live.some((request) => request.fromId === other.id && request.toId === me.id)) return send(res, 409, `${other.name} đã gửi yêu cầu đổi lịch với bạn, hãy trả lời yêu cầu đó.`);
+    requests.push({ id: crypto.randomUUID(), fromId: me.id, toId: other.id, fromChoice: planChoiceOf(me), toChoice: planChoiceOf(other), status: "pending", createdAt: now });
+    save();
+    return sendJson(res, 200, { assignment: planAssignmentOf(proposal, currentUser) });
+  }
+  if (!["accept", "decline", "cancel"].includes(action)) return send(res, 400, "Thao tác không hợp lệ.");
+  const request = requests.find((item) => item.id === String(payload.request || ""));
+  if (!request || !livePlanSwaps(proposal).includes(request)) return send(res, 409, "Yêu cầu đổi lịch không còn hiệu lực.");
+  if (action === "cancel") {
+    if (request.fromId !== me.id) return send(res, 403, "Chỉ người gửi mới hủy được yêu cầu này.");
+    Object.assign(request, { status: "canceled", respondedAt: now });
+    save();
+    return sendJson(res, 200, { assignment: planAssignmentOf(proposal, currentUser) });
+  }
+  if (request.toId !== me.id) return send(res, 403, "Yêu cầu này không gửi cho bạn.");
+  if (action === "decline") {
+    Object.assign(request, { status: "declined", respondedAt: now });
+    save();
+    return sendJson(res, 200, { assignment: planAssignmentOf(proposal, currentUser) });
+  }
+  const from = members.find((item) => item.id === request.fromId);
+  if (!from || !samePlanChoice(planChoiceOf(from), request.fromChoice) || !samePlanChoice(planChoiceOf(me), request.toChoice)) {
+    Object.assign(request, { status: "canceled", respondedAt: now });
+    save();
+    return send(res, 409, "Lịch của một trong hai người đã thay đổi nên yêu cầu đổi đã bị hủy.");
+  }
+  Object.assign(from, request.toChoice, { swappedWith: me.name, swappedAt: now });
+  Object.assign(me, request.fromChoice, { swappedWith: from.name, swappedAt: now });
+  Object.assign(request, { status: "accepted", respondedAt: now });
+  // Other open requests that involve either of the two no longer match their days.
+  livePlanSwaps(proposal)
+    .filter((item) => [item.fromId, item.toId].some((id) => id === from.id || id === me.id))
+    .forEach((item) => Object.assign(item, { status: "canceled", respondedAt: now }));
+  save();
   sendJson(res, 200, { assignment: planAssignmentOf(proposal, currentUser) });
 }
 
@@ -1663,7 +1771,7 @@ const menuFeatures = {
   attendance: ["/attendance-choice.html", "/attendance.html"],
   "attendance-days": [],
   announcements: ["/announcements.html"],
-  proposals: ["/proposal-choice.html", "/proposals.html", "/payment-proposal.html"],
+  proposals: ["/proposal-choice.html", "/proposals.html", "/payment-proposal.html", "/improvement.html"],
   "work-report": ["/work-report.html"],
   reports: ["/report-choice.html", "/attendance-overview.html", "/proposal-report.html"],
 };
@@ -1848,6 +1956,19 @@ function serveNotifications(req, res) {
         url: getProposalReviewUrl(proposal).replace("https://quytrinh.gusa.vn", ""),
       }));
   }
+  // Requests from other plan members to trade their early-leave / late day with this viewer.
+  proposals
+    .filter((proposal) => isPlanMember(proposal, currentUser))
+    .forEach((proposal) => livePlanSwaps(proposal)
+      .filter((request) => request.toId === currentUser.id)
+      .forEach((request) => items.push({
+        id: `plan-swap-${request.id}`,
+        time: request.createdAt || null,
+        kind: "action",
+        title: "Yêu cầu đổi lịch",
+        text: `${proposal.plan.members.find((member) => member.id === request.fromId)?.name || "Một thành viên"} muốn đổi lịch về sớm/đi trễ với bạn${proposal.subject ? ` trong kế hoạch: ${proposal.subject}` : ""}.`,
+        url: "/proposals.html?type=schedule-change#plan-assignments",
+      })));
   // Plans this viewer takes part in but has not picked their early-leave / late day for yet.
   proposals
     .filter((proposal) => isPlanMember(proposal, currentUser) && isPlanChoiceOpen(proposal) && !proposal.plan.members.find((member) => member.id === currentUser.id).adjustment)
@@ -1893,6 +2014,7 @@ function serveNotifications(req, res) {
       });
     });
   items.push(...workReports.notificationsFor(currentUser));
+  items.push(...softwareImprovements.notificationsFor(currentUser));
   getAnnouncements()
     .filter((announcement) => Date.parse(announcement.createdAt) > since && announcement.authorId !== getAttendanceUserKey(currentUser))
     .slice(0, 10)
@@ -2114,6 +2236,7 @@ const kpiPercentFor = (userId, month) => {
 };
 const salaries = createSalaries({ dataPath, users, getCurrentUser, isManagementUser, sendJson, send, currentMonth: () => getLocalDateKey().slice(0, 7), kpiPercentFor });
 const workReports = createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, sendJson, send, getUserKey: getAttendanceUserKey, getLocalDateKey, getLocalMinutes, notify: sendUserNotification });
+const softwareImprovements = createSoftwareImprovements({ dataPath, users, getCurrentUser, sendJson, send, getUserKey: getAttendanceUserKey, notify: sendUserNotification });
 const documents = createDocuments({ dataPath, getCurrentUser, isManagementUser, sendJson, send, getUserKey: getAttendanceUserKey });
 // Reminds people who have not submitted a work report due today, an hour before its deadline.
 setInterval(() => { workReports.sendReminders().catch((error) => console.error("Work report reminders failed:", error.message)); }, 5 * 60 * 1000).unref();
@@ -2944,6 +3067,7 @@ const server = http.createServer(async (req, res) => {
     if (await recruitment.handle(req, res)) return;
     if (await workReports.handle(req, res)) return;
     if (await documents.handle(req, res)) return;
+    if (await softwareImprovements.handle(req, res)) return;
     if (await salaries.handle(req, res)) return;
     if (await recruitment.handlePublic(req, res)) return;
     if (req.method === "GET" && req.url === "/api/push/web-config") return serveFirebaseWebConfig(req, res);
@@ -2981,6 +3105,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/api/plan-assignments") return servePlanAssignments(req, res);
     if (req.method === "POST" && req.url.startsWith("/api/proposals/") && req.url.endsWith("/plan-choice")) {
       return await choosePlanAdjustment(req, res, decodeURIComponent(req.url.slice("/api/proposals/".length, -"/plan-choice".length)));
+    }
+    if (req.method === "POST" && req.url.startsWith("/api/proposals/") && req.url.endsWith("/plan-swap")) {
+      return await handlePlanSwap(req, res, decodeURIComponent(req.url.slice("/api/proposals/".length, -"/plan-swap".length)));
     }
     if (req.method === "POST" && req.url.startsWith("/api/proposals/") && req.url.endsWith("/zalo-resend")) {
       return await resendProposalZalo(req, res, decodeURIComponent(req.url.slice("/api/proposals/".length, -"/zalo-resend".length)));
@@ -3066,7 +3193,7 @@ const server = http.createServer(async (req, res) => {
         return redirect(res, `/auth/google?returnTo=${encodeURIComponent(`${requestUrl.pathname}${requestUrl.search}`)}`);
       }
     }
-    if (req.url === "/attendance-choice.html" || ["/report-choice.html", "/proposal-choice.html", "/process-choice.html", "/recruitment.html", "/documents.html", "/announcements.html", "/work-report.html", "/kpi.html"].includes(req.url.split("?")[0])) {
+    if (req.url === "/attendance-choice.html" || ["/report-choice.html", "/proposal-choice.html", "/process-choice.html", "/recruitment.html", "/documents.html", "/announcements.html", "/work-report.html", "/kpi.html", "/improvement.html"].includes(req.url.split("?")[0])) {
       const currentUser = getCurrentUser(req);
       if (!allowLocalDevAccess && (!currentUser || currentUser.status !== "active")) return redirect(res, "/");
     }
