@@ -872,15 +872,18 @@ if (sidebarScroll) {
       <a class="menu-item" href="attendance.html?view=days" data-feature="attendance-days"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="m9 15.5 2 2 4-4"/></svg></span><span>Tổng ngày công</span></a>
       <a class="menu-item" href="announcements.html" data-feature="announcements"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h3l8 4.5v-13L7 10H4a1 1 0 0 0-1 1Z"/><path d="M18.5 9a4 4 0 0 1 0 6"/></svg></span><span>Thông báo chung</span></a>
     </nav>
+    <p class="menu-label">CÔNG VIỆC</p>
+    <nav class="menu" aria-label="Menu công việc"><a class="menu-item" href="work-board.html"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg></span><span>Bảng công việc</span></a><a class="menu-item" href="work-report-choice.html" data-feature="work-report"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></svg></span><span>Báo cáo công việc</span></a></nav>
     <p class="menu-label">BIỂU MẪU</p>
     <nav class="menu" aria-label="Menu biểu mẫu">
       <a class="menu-item" href="proposal-choice.html" data-feature="proposals"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4"/><path d="M9 11h6M9 15h4"/></svg></span><span>Đề xuất</span></a>
-      <a class="menu-item" href="work-report.html" data-feature="work-report"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></svg></span><span>Báo cáo công việc</span></a>
     </nav>
     <nav class="menu" aria-label="Menu báo cáo">
       <a class="menu-item" href="report-choice.html" data-feature="reports" data-report-menu hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><rect x="5" y="11" width="3" height="7" rx="0.8"/><rect x="10.5" y="6" width="3" height="12" rx="0.8"/><rect x="16" y="13" width="3" height="5" rx="0.8"/></svg></span><span>Duyệt đề xuất</span></a>
       <a class="menu-item" href="salary.html" data-salary-menu hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span><span>Lương nhân viên</span></a>
     </nav>
+    <p class="menu-label">MVGSM</p>
+    <nav class="menu" aria-label="Menu MVGSM"><a class="menu-item" href="mvgsm.html"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M15 9v11"/></svg></span><span>Bảng MVGSM tổng</span></a><a class="menu-item" href="work-report-manage.html" data-wr-templates-menu hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><circle cx="19" cy="6" r="2.5"/></svg></span><span>Quản lý báo cáo</span></a><a class="menu-item" href="work-report.html?view=templates" data-wr-templates-menu hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M17 13.5v7M13.5 17h7"/></svg></span><span>Mẫu báo cáo</span></a></nav>
     <p class="menu-label" data-cashflow-label hidden>DÒNG TIỀN</p>
     <nav class="menu" aria-label="Menu dòng tiền"><a class="menu-item" href="cash-flow.html" hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21Z"/><path d="M9.5 8h5M9.5 12h5M9.5 16h3"/></svg></span><span>Phiếu thu chi</span></a><a class="menu-item" href="cash-flow-report.html" hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="0.8"/><rect x="12.5" y="8" width="3" height="10" rx="0.8"/><path d="M19.5 18V5"/></svg></span><span>Báo cáo thu/chi</span></a><a class="menu-item" href="cash-flow-daily.html" hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M12 13v5M10 14.5h3a1 1 0 0 1 0 2h-2a1 1 0 0 0 0 2h3"/></svg></span><span>Thống kê tiền theo ngày</span></a></nav>
     <p class="menu-label">CÀI ĐẶT</p>
@@ -901,8 +904,14 @@ if (sidebarScroll) {
     const reportSectionMatch = href === 'report-choice.html' && ['attendance-overview.html', 'proposal-report.html'].includes(currentPath);
     const processSectionMatch = href === 'process-choice.html' && currentPath === 'production.html';
     const proposalSectionMatch = href === 'proposal-choice.html' && ['proposals.html', 'payment-proposal.html'].includes(currentPath);
-    const samePath = url.pathname.split('/').pop() === currentPath || attendanceSectionMatch || reportSectionMatch || proposalSectionMatch || processSectionMatch;
-    const sameQuery = url.search === currentQuery || attendanceSectionMatch || reportSectionMatch || proposalSectionMatch || processSectionMatch;
+    const workReportView = currentPath === 'work-report.html' ? new URLSearchParams(currentQuery).get('view') : null;
+    const workReportSectionMatch = (href === 'work-report-choice.html' && currentPath === 'work-report.html' && !['manage', 'templates'].includes(workReportView))
+      || (href === 'work-report-manage.html' && (workReportView === 'manage' || currentPath === 'work-progress.html'))
+      || (href === 'work-report.html?view=templates' && workReportView === 'templates');
+    const samePath = url.pathname.split('/').pop() === currentPath || attendanceSectionMatch || reportSectionMatch || proposalSectionMatch || processSectionMatch || workReportSectionMatch;
+    // Bảng MVGSM tổng và Bảng công việc giữ tháng đang xem trên URL (?month=...).
+    const mvgsmMatch = ['mvgsm.html', 'work-board.html'].includes(href) && currentPath === href;
+    const sameQuery = url.search === currentQuery || mvgsmMatch || attendanceSectionMatch || reportSectionMatch || proposalSectionMatch || processSectionMatch || workReportSectionMatch;
     const targetHash = url.hash || '';
     const matchesCurrentSection = href === 'interface-settings.html' || (targetHash ? targetHash === currentHash : !currentHash);
     if (samePath && sameQuery && matchesCurrentSection) {
@@ -982,6 +991,8 @@ if (sidebarScroll) {
       sidebarScroll.querySelector('[data-admin-menu-label]').hidden = !isAdmin;
       sidebarScroll.querySelector('[data-report-menu]').hidden = !(isAdmin || isAccountant);
       sidebarScroll.querySelector('[data-salary-menu]').hidden = !isAdmin;
+      // Mẫu báo cáo: chỉ Admin/CEO/HCNS quản lý.
+      sidebarScroll.querySelectorAll('[data-wr-templates-menu]').forEach((link) => { link.hidden = !isAdmin; });
       // Dòng tiền: chỉ Admin/CEO, Kế toán trưởng, Kế toán và Sale.
       const canUseCashFlow = ['admin', 'ceo', 'accountant', 'bookkeeper', 'sale'].includes(user?.role);
       sidebarScroll.querySelectorAll('[data-cashflow-label], [aria-label="Menu dòng tiền"] .menu-item').forEach((element) => { element.hidden = !canUseCashFlow; });

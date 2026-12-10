@@ -111,3 +111,8 @@ body[data-theme="dark"].attendance-choice-screen :is(.attendance-choice-heading 
 /* Cards with a cover photo (Chấm công): room under the photo, and the area tag sits as a small pill under the title. */
 body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card .attendance-choice-cover { margin-bottom: 1.2rem; border-radius: 18px; }
 body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card .attendance-choice-location { align-self: flex-start; margin: .55rem 0 0; }
+
+/* Lưới 4 thẻ (Quản lý báo cáo + Theo dõi tiến độ) */
+body.attendance-choice-screen .attendance-choice-grid.has-four { width: min(100%, 1320px); grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.1rem; }
+@media (max-width: 1360px) { body.attendance-choice-screen .attendance-choice-grid.has-four { width: min(100%, 980px); grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { body.attendance-choice-screen .attendance-choice-grid.has-four { grid-template-columns: 1fr; } }

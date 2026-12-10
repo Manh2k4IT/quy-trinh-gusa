@@ -235,6 +235,20 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
     return { name, deadline, requireBeforeCheckout: payload.requireBeforeCheckout !== false, kpi: payload.kpi === true, targets, schedule, items };
   }
 
+  // ---- Mẫu tạo tự động từ chỗ khác (vd. Bảng MVGSM) ----
+  // Thay toàn bộ mẫu của một nguồn trong một tháng bằng danh sách mới; báo cáo đã nộp vẫn giữ nguyên.
+  function syncSystemTemplates(source, month, list) {
+    const stamp = new Date(now()).toISOString();
+    const templates = getTemplates();
+    const mine = (template) => template.source === source && template.sourceMonth === month;
+    const previous = new Map(templates.filter(mine).map((template) => [template.id, template]));
+    const next = list.map((template) => ({ deadline: "21:00", requireBeforeCheckout: false, kpi: false, ...template, source, sourceMonth: month, createdAt: previous.get(template.id)?.createdAt || stamp, updatedAt: stamp }));
+    writeJson(templatesPath, [...templates.filter((template) => !mine(template)), ...next]);
+    return next;
+  }
+  const systemTemplates = (source, month) => getTemplates().filter((template) => template.source === source && template.sourceMonth === month);
+  const reportsOfTemplates = (ids) => { const wanted = new Set(ids); return getReports().filter((report) => wanted.has(report.templateId)); };
+
   // ---- Reports ----
   const publicReport = (report) => report && ({
     ...report,
@@ -406,13 +420,13 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
         const report = reports.find((item) => item.templateId === template.id && item.periodKey === period.key);
         if (!report && period.dueDate > today) continue;
         const status = report ? (report.late ? "late" : "submitted") : isLate(template, period, today) ? unsubmittedLate(template, period, today) : "pending";
-        rows.push({ templateId: template.id, templateName: template.name, periodKey: period.key, periodLabel: period.label, dueDate: period.dueDate, dueLabel: `${period.dueLabel} ${template.deadline}`, status, reportId: report?.id || null, submittedAt: report?.submittedAt || null });
+        rows.push({ templateId: template.id, templateName: template.name, frequency: template.schedule?.frequency || "daily", periodKey: period.key, periodLabel: period.label, dueDate: period.dueDate, dueLabel: `${period.dueLabel} ${template.deadline}`, status, reportId: report?.id || null, submittedAt: report?.submittedAt || null });
       }
     }
     // Reports of templates that were removed or no longer apply still belong in the history.
     const since = addDays(today, -(days - 1));
     reports.filter((report) => report.date >= since && !seen.has(`${report.templateId}|${report.periodKey}`)).forEach((report) => rows.push({
-      templateId: report.templateId, templateName: report.templateName, periodKey: report.periodKey, periodLabel: report.periodLabel || report.date, dueDate: report.date, dueLabel: "", status: report.late ? "late" : "submitted", reportId: report.id, submittedAt: report.submittedAt,
+      templateId: report.templateId, templateName: report.templateName, frequency: getTemplates().find((item) => item.id === report.templateId)?.schedule?.frequency || "daily", periodKey: report.periodKey, periodLabel: report.periodLabel || report.date, dueDate: report.date, dueLabel: "", status: report.late ? "late" : "submitted", reportId: report.id, submittedAt: report.submittedAt,
     }));
     return rows.sort((a, b) => b.dueDate.localeCompare(a.dueDate) || a.templateName.localeCompare(b.templateName, "vi"));
   }
@@ -461,6 +475,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
         return {
           templateId: template.id,
           templateName: template.name,
+          frequency: template.schedule?.frequency || "daily",
           due: periods.size,
           submitted: reports.filter((report) => periods.has(report.periodKey)).length,
           late: reports.filter((report) => report.late).length,
@@ -512,6 +527,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
             picture: user.picture || "",
             ...placeOf(user, context.structure),
             templateName: template.name,
+            frequency: template.schedule?.frequency || "daily",
             periodLabel: period.label,
             dueDate: period.dueDate,
             dueLabel: `${period.dueLabel} ${template.deadline}`,
@@ -639,6 +655,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
         const payload = await readBody(req, 200 * 1024);
         const templates = getTemplates();
         const existing = templates.find((template) => template.id === payload.id);
+        if (existing?.source === "mvgsm") return send(res, 400, "Mẫu này tạo tự động từ Bảng MVGSM tổng. Hãy sửa trong Bảng MVGSM."), true;
         const stamp = new Date(now()).toISOString();
         const template = { id: existing?.id || crypto.randomUUID(), ...validateTemplate(payload), createdAt: existing?.createdAt || stamp, updatedAt: stamp };
         writeJson(templatesPath, existing ? templates.map((item) => (item.id === template.id ? template : item)) : [...templates, template]);
@@ -648,6 +665,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
       if (req.method === "DELETE" && templateMatch) {
         const templates = getTemplates();
         if (!templates.some((template) => template.id === templateMatch[1])) return send(res, 404, "Không tìm thấy mẫu báo cáo."), true;
+        if (templates.find((template) => template.id === templateMatch[1])?.source === "mvgsm") return send(res, 400, "Mẫu này tạo tự động từ Bảng MVGSM tổng. Hãy xóa người phụ trách trong Bảng MVGSM."), true;
         writeJson(templatesPath, templates.filter((template) => template.id !== templateMatch[1]));
         return sendJson(res, 200, { deleted: true }), true;
       }
@@ -725,7 +743,8 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
     }
   }
 
-  return { handle, checkoutBlock, notificationsFor, sendReminders, kpiSummary, dataFiles: ["work-report-templates.json", "work-reports.json", "work-report-structure.json", "work-report-reminders.json", "work-report-kpi-approvals.json"] };
+  const departmentList = () => getStructure().departments.map((item) => ({ id: item.id, name: item.name }));
+  return { handle, checkoutBlock, notificationsFor, sendReminders, kpiSummary, syncSystemTemplates, systemTemplates, reportsOfTemplates, departmentList, dataFiles: ["work-report-templates.json", "work-reports.json", "work-report-structure.json", "work-report-reminders.json", "work-report-kpi-approvals.json"] };
 }
 
 module.exports = { createWorkReports, periodOf };

@@ -25,12 +25,50 @@
     if (!response.ok) throw new Error(body || 'Có lỗi xảy ra, vui lòng thử lại.');
     return body ? JSON.parse(body) : {};
   };
+  // Loại báo cáo chọn từ trang Báo cáo công việc: ngày, tuần hoặc tháng · KPI.
+  const reportTypes = { daily: 'Báo cáo ngày', weekly: 'Báo cáo tuần', monthly: 'Báo cáo tháng · KPI' };
+  const reportType = reportTypes[new URLSearchParams(location.search).get('type')] ? new URLSearchParams(location.search).get('type') : '';
+  const ofType = (frequency) => !reportType || (frequency || 'daily') === reportType;
+  const rawRequest = request;
+  const typedRequest = async (url, options = {}) => {
+    const body = await rawRequest(url, options);
+    if (!reportType || (options.method && options.method !== 'GET')) return body;
+    const path = url.split('?')[0];
+    if (path === '/api/work-reports/today' && Array.isArray(body.items)) body.items = body.items.filter((item) => ofType(item.template?.schedule?.frequency));
+    if (['/api/work-reports/history', '/api/work-reports/overview'].includes(path) && Array.isArray(body.rows)) body.rows = body.rows.filter((row) => ofType(row.frequency));
+    if (path === '/api/work-reports/templates' && Array.isArray(body.templates)) body.templates = body.templates.filter((template) => ofType(template.schedule?.frequency));
+    return body;
+  };
+  if (reportType) {
+    const heading = document.querySelector('.wr-eyebrow')?.parentElement;
+    heading?.querySelector('h1') && (heading.querySelector('h1').textContent = reportTypes[reportType]);
+    const eyebrow = document.querySelector('.wr-eyebrow');
+    if (eyebrow) eyebrow.innerHTML = '<a href="work-report-choice.html" class="wr-back-link">‹ Báo cáo công việc</a>';
+    document.title = `${reportTypes[reportType]} - Quy Trình`;
+    const crumb = document.querySelector('.breadcrumbs strong');
+    if (crumb) crumb.textContent = reportTypes[reportType];
+  }
+  // Mở từ menu Quản lý báo cáo / Mẫu báo cáo: đổi tiêu đề trang cho khớp.
+  // ?view=manage → Quản lý báo cáo (Tiến độ KPI, Theo dõi); ?view=templates → Mẫu báo cáo (Mẫu báo cáo, Phòng ban & vị trí).
+  const managerViews = { manage: { title: 'Quản lý báo cáo', tabs: ['overview', 'kpi'] }, templates: { title: 'Mẫu báo cáo', tabs: ['templates', 'structure'] } };
+  const managerViewKey = new URLSearchParams(location.search).get('view');
+  const reportTypeShort = { daily: 'ngày', weekly: 'tuần', monthly: 'tháng · KPI' };
+  const managerView = managerViews[managerViewKey] ? (managerViewKey === 'manage' && reportType ? `Quản lý báo cáo ${reportTypeShort[reportType]}` : managerViews[managerViewKey].title) : '';
+  if (managerView) {
+    const titleElement = document.querySelector('.wr-eyebrow')?.parentElement?.querySelector('h1');
+    if (titleElement) titleElement.textContent = managerView;
+    const eyebrow = document.querySelector('.wr-eyebrow');
+    if (eyebrow) eyebrow.innerHTML = managerViewKey === 'manage' && reportType ? '<a href="work-report-manage.html" class="wr-back-link">‹ Quản lý báo cáo</a>' : 'MVGSM';
+    document.title = `${managerView} - Quy Trình`;
+    const crumb = document.querySelector('.breadcrumbs strong');
+    if (crumb) crumb.textContent = managerView;
+  }
   let me = { name: '' };
   let today = null;
   const drafts = {};
 
   const openModal = (html) => { modalBody.innerHTML = html; modal.hidden = false; };
-  const closeModal = () => { modal.hidden = true; modalBody.innerHTML = ''; };
+  const closeModal = () => { modal.hidden = true; modal.classList.remove('is-wide'); modalBody.innerHTML = ''; };
   modal.addEventListener('click', (event) => { if (event.target === modal || event.target.closest('[data-wr-close]')) closeModal(); });
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !modal.hidden) closeModal(); });
 
@@ -166,7 +204,7 @@
   async function renderHistory() {
     const panel = panels.history;
     panel.innerHTML = '<p class="wr-empty">Đang tải...</p>';
-    const { rows } = await request('/api/work-reports/history');
+    const { rows } = await typedRequest('/api/work-reports/history');
     const statusText = { submitted: 'Đã nộp', late: 'Nộp trễ', missing: 'Không nộp', pending: 'Chưa nộp', overdue: 'Quá hạn – còn nộp trễ được' };
     const count = (...statuses) => rows.filter((row) => statuses.includes(row.status)).length;
     const draw = () => {
@@ -324,14 +362,15 @@
   }
 
   // Follow-up for managers: any day range, filterable by status.
-  const overviewState = { from: '', to: '', status: 'all', view: (() => { try { return localStorage.getItem('wr-overview-view') || 'matrix'; } catch { return 'matrix'; } })(), search: '', department: '' };
+  const overviewState = { from: '', to: '', status: 'all', view: (() => { try { return localStorage.getItem('wr-overview-view') || 'matrix'; } catch { return 'matrix'; } })(), search: '', department: '', detail: false };
   const addDays = (key, days) => { const date = new Date(`${key}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0, 10); };
   async function renderOverview() {
     const panel = panels.overview;
-    overviewState.from ||= today.date;
+    // Mặc định theo loại báo cáo: ngày = hôm nay, tuần = 7 ngày gần nhất, tháng = tháng này.
+    overviewState.from ||= reportType === 'monthly' ? `${today.date.slice(0, 8)}01` : reportType === 'weekly' ? addDays(today.date, -6) : today.date;
     overviewState.to ||= today.date;
     panel.innerHTML = '<p class="wr-empty">Đang tải...</p>';
-    const { from, to, rows } = await request(`/api/work-reports/overview?from=${overviewState.from}&to=${overviewState.to}`);
+    const { from, to, rows } = await typedRequest(`/api/work-reports/overview?from=${overviewState.from}&to=${overviewState.to}`);
     Object.assign(overviewState, { from, to });
     const order = ['missing', 'overdue', 'upcoming', 'late', 'submitted'];
     const statusText = { submitted: 'Đã nộp', late: 'Nộp trễ', missing: 'Chưa nộp', overdue: 'Quá hạn – còn nộp trễ được', upcoming: 'Chưa đến hạn' };
@@ -351,18 +390,81 @@
           ${row.reportId ? '<span class="wr-view">Xem ›</span>' : ''}
         </button>`;
 
-    panel.innerHTML = `<div class="wr-overview-bar">
-        <div class="wr-range-chips">${ranges.map(([key, label]) => `<button type="button" class="${activeRange === key ? 'is-active' : ''}" data-range="${key}">${label}</button>`).join('')}</div>
-        <div class="wr-range-inputs"><label>Từ ngày<input type="date" value="${from}" max="${today.date}" data-range-from /></label><span aria-hidden="true">→</span><label>Đến ngày<input type="date" value="${to}" max="${today.date}" data-range-to /></label></div>
+    const dueCount = rows.length - count('upcoming');
+    const doneCount = count('submitted', 'late');
+    const rate = dueCount ? Math.round((doneCount / dueCount) * 100) : null;
+    const peopleCount = new Set(rows.map((row) => row.userId)).size;
+    const shortDate = (key) => new Date(`${key}T00:00:00`).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const periodText = singleDay ? `${from === today.date ? 'Hôm nay · ' : ''}${shortDate(from)}` : `${shortDate(from)} – ${shortDate(to)}`;
+    const share = (n) => (rows.length ? Math.round((n / rows.length) * 100) : 0);
+    const tone = rate === null ? 'is-idle' : rate >= 90 ? 'is-good' : rate >= 60 ? 'is-warn' : 'is-bad';
+    const headline = rate === null ? (rows.length ? 'Chưa có báo cáo nào đến hạn' : 'Không có báo cáo nào trong khoảng này') : rate === 100 ? 'Đã nộp đủ tất cả báo cáo 🎉' : `Còn ${count('missing', 'overdue')} báo cáo chưa nộp`;
+    const kpiData = reportType === 'monthly' ? await request(`/api/work-reports/kpi?month=${to.slice(0, 7)}`).catch(() => null) : null;
+    const kpiByUser = new Map((kpiData?.people || []).map((person) => {
+      const values = person.templates.filter((entry) => !entry.frequency || entry.frequency === 'monthly').map((entry) => entry.kpiPercent).filter((value) => value !== null && value !== undefined);
+      return [person.userId, values.length ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10 : null];
+    }));
+    const useKpi = reportType === 'monthly';
+    const barPeople = [...rows.reduce((map, row) => {
+      const person = map.get(row.userId) || { userId: row.userId, name: row.name, picture: row.picture, due: 0, done: 0, upcoming: 0 };
+      if (row.status === 'upcoming') person.upcoming += 1; else person.due += 1;
+      if (done(row)) person.done += 1;
+      return map.set(row.userId, person);
+    }, new Map()).values()].map((person) => ({ ...person, value: useKpi ? (kpiByUser.get(person.userId) ?? null) : person.due ? Math.round((person.done / person.due) * 100) : null }))
+      .sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || a.name.localeCompare(b.name, 'vi'));
+    const barChart = () => {
+      const title = useKpi ? `% KPI đạt được theo nhân viên · Tháng ${Number(to.slice(5, 7))}/${to.slice(0, 4)}` : '% báo cáo đã nộp theo nhân viên';
+      if (!barPeople.length) return `<figure class="wr-bars is-empty"><figcaption><b>${title}</b></figcaption><p>Chưa có nhân viên nào được giao báo cáo trong khoảng này.</p></figure>`;
+      const top = Math.max(100, ...barPeople.map((person) => person.value ?? 0));
+      const scale = Math.ceil(top / 50) * 50;
+      const ticks = [scale, scale / 2, 0];
+      const tip = (person) => person.value === null
+        ? (useKpi ? 'Chưa có số liệu KPI' : person.upcoming ? `${person.upcoming} báo cáo chưa đến hạn` : 'Chưa có báo cáo')
+        : useKpi ? `% KPI tháng: ${person.value.toLocaleString('vi-VN')}%` : `Đã nộp ${person.done}/${person.due} báo cáo đến hạn`;
+      return `<figure class="wr-bars" aria-label="${escape(title)}">
+            <figcaption><b>${title}</b>${useKpi ? '<small>Vạch đứt = chỉ tiêu 100%</small>' : ''}</figcaption>
+            <div class="wr-bars-plot">
+              <div class="wr-bars-axis" aria-hidden="true">${ticks.map((tick) => `<span>${tick}%</span>`).join('')}</div>
+              <div class="wr-bars-area">
+                ${ticks.map((tick) => `<i class="wr-bars-grid${tick === 0 ? ' is-base' : ''}" style="bottom:${(tick / scale) * 100}%"></i>`).join('')}
+                ${scale > 100 ? `<i class="wr-bars-target" style="bottom:${(100 / scale) * 100}%"></i>` : ''}
+                <div class="wr-bars-cols">${barPeople.map((person) => `<div class="wr-bar${person.value === null ? ' is-none' : ''}" tabindex="0">
+                  <span class="wr-bar-track"><span class="wr-bar-fill" style="height:${person.value === null ? 0 : Math.max(1.5, (person.value / scale) * 100)}%"><b>${person.value === null ? '—' : `${person.value.toLocaleString('vi-VN')}%`}</b></span></span>
+                  <span class="wr-bar-tip" role="tooltip"><b>${escape(person.name)}</b>${escape(tip(person))}</span>
+                </div>`).join('')}</div>
+              </div>
+            </div>
+            <div class="wr-bars-names">${barPeople.map((person) => `<span title="${escape(person.name)}"><i class="wr-avatar">${person.picture ? `<img src="${escape(person.picture)}" alt="" referrerpolicy="no-referrer" />` : escape((person.name || '?').charAt(0).toUpperCase())}</i><small>${escape(person.name)}</small></span>`).join('')}</div>
+          </figure>`;
+    };
+
+    panel.innerHTML = `<div class="wr-dash">
+        <section class="wr-dash-summary ${tone}">
+          <div class="wr-dash-summary-main">
+            <span class="wr-dash-eyebrow">📅 ${escape(periodText)}</span>
+            <h2>${rate === null ? '' : `<span class="wr-dash-rate">${rate}%</span> `}${headline}</h2>
+            <p>Đã nhận <b>${doneCount}/${dueCount}</b> báo cáo đến hạn · <b>${peopleCount}</b> nhân viên${count('upcoming') ? ` · ${count('upcoming')} chưa đến hạn` : ''}</p>
+            <div class="wr-mini-status">${[['submitted', 'Đã nộp', count('submitted')], ['late', 'Nộp trễ', count('late')], ['missing', 'Chưa nộp', count('missing', 'overdue')], ['upcoming', 'Chưa đến hạn', count('upcoming')]].map(([status, label, n]) => `<span class="is-${status}"><i aria-hidden="true">${statusIcon[status]}</i><small>${label}</small><b>${n}</b></span>`).join('')}</div>
+          </div>
+          ${barChart()}
+        </section>
       </div>
-      <div class="wr-stats is-four"><div><span>Đã nộp</span><b class="is-done">${count('submitted')}</b></div><div><span>Nộp trễ</span><b class="is-late">${count('late')}</b></div><div><span>Chưa nộp</span><b class="is-missing">${count('missing', 'overdue')}</b>${count('overdue') ? `<small class="wr-stat-note">${count('overdue')} còn nộp trễ được</small>` : ''}</div><div><span>Chưa đến hạn</span><b class="is-upcoming">${count('upcoming')}</b></div></div>
-      <div class="wr-ov-tools">
-        <div class="wr-view-switch" role="tablist">${[['matrix', '👥 Theo nhân viên'], ['list', '☰ Danh sách']].map(([value, label]) => `<button type="button" class="${overviewState.view === value ? 'is-active' : ''}" data-ov-view="${value}">${label}</button>`).join('')}</div>
-        <input type="search" placeholder="Tìm nhân viên..." value="${escape(overviewState.search)}" data-ov-search />
-        <select data-ov-department><option value="">Tất cả phòng ban</option>${departments.map((name) => `<option value="${escape(name)}" ${overviewState.department === name ? 'selected' : ''}>${escape(name)}</option>`).join('')}</select>
+      <button type="button" class="wr-detail-toggle${overviewState.detail ? ' is-open' : ''}" aria-expanded="${overviewState.detail}" data-ov-detail><span>📋 Chi tiết báo cáo</span><small>${rows.length} báo cáo · ${peopleCount} nhân viên</small><i aria-hidden="true">▾</i></button>
+      <div class="wr-ov-detail" data-ov-detail-body ${overviewState.detail ? '' : 'hidden'}>
+      <div class="wr-dash-toolbar">
+        <div class="wr-overview-bar">
+          <div class="wr-range-chips" role="tablist" aria-label="Khoảng thời gian">${ranges.map(([key, label]) => `<button type="button" class="${activeRange === key ? 'is-active' : ''}" data-range="${key}">${label}</button>`).join('')}</div>
+          <div class="wr-range-inputs"><span aria-hidden="true">📅</span><input type="date" value="${from}" max="${today.date}" aria-label="Từ ngày" data-range-from /><span aria-hidden="true">→</span><input type="date" value="${to}" max="${today.date}" aria-label="Đến ngày" data-range-to /></div>
+        </div>
+        <div class="wr-ov-tools">
+          <input type="search" placeholder="Tìm nhân viên..." value="${escape(overviewState.search)}" data-ov-search />
+          <select data-ov-department><option value="">Tất cả phòng ban</option>${departments.map((name) => `<option value="${escape(name)}" ${overviewState.department === name ? 'selected' : ''}>${escape(name)}</option>`).join('')}</select>
+          <div class="wr-view-switch" role="tablist">${[['matrix', '👥 Theo nhân viên'], ['list', '☰ Danh sách']].map(([value, label]) => `<button type="button" class="${overviewState.view === value ? 'is-active' : ''}" data-ov-view="${value}">${label}</button>`).join('')}</div>
+        </div>
+        <div class="wr-status-seg" role="tablist" aria-label="Lọc theo trạng thái">${[['all', 'Tất cả', rows.length], ['submitted', 'Đã nộp', count('submitted')], ['late', 'Nộp trễ', count('late')], ['missing', 'Chưa nộp', count('missing')], ['overdue', 'Quá hạn', count('overdue')], ['upcoming', 'Chưa đến hạn', count('upcoming')]].map(([value, label, n]) => `<button type="button" class="is-${value}${overviewState.status === value ? ' is-active' : ''}" data-status-filter="${value}" title="${escape(statusText[value] || 'Tất cả báo cáo')}">${value === 'all' ? '' : `<i aria-hidden="true">${statusIcon[value]}</i>`}<span>${label}</span><em>${n}</em></button>`).join('')}</div>
       </div>
-      <div class="wr-filter-chips is-status">${[['all', `Tất cả (${rows.length})`], ['submitted', `Đã nộp (${count('submitted')})`], ['late', `Nộp trễ (${count('late')})`], ['missing', `Chưa nộp (${count('missing')})`], ['overdue', `Quá hạn (${count('overdue')})`], ['upcoming', `Chưa đến hạn (${count('upcoming')})`]].map(([value, label]) => `<button type="button" class="${overviewState.status === value ? 'is-active' : ''}" data-status-filter="${value}">${label}</button>`).join('')}</div>
-      <div data-ov-body></div>`;
+      <div data-ov-body></div>
+      </div>`;
     const body = panel.querySelector('[data-ov-body]');
 
     // Rows left after the search box and the department picker.
@@ -390,12 +492,12 @@
         const detail = cell.length === 1 ? (cell[0].submittedAt ? clock(cell[0].submittedAt) : statusText[status]) : `${finished}/${cell.length} kỳ`;
         return `<button type="button" class="wr-report-chip is-${status}" data-cell="${escape(person.userId)}|${escape(name)}" title="${escape(`${name} · ${statusText[status]}`)}"><i aria-hidden="true">${statusIcon[status]}</i><span>${escape(name)}</span><small>${escape(detail)}</small></button>`;
       };
-      return `<div class="wr-legend" aria-label="Chú thích"><span class="wr-legend-title">ℹ️ Chú thích:</span>${['submitted', 'late', 'overdue', 'missing', 'upcoming'].map((status) => `<span class="wr-legend-item is-${status}"><i aria-hidden="true">${statusIcon[status]}</i>${statusText[status]}</span>`).join('')}</div>
-        ${byDepartment.map(([department, members]) => {
+      return `${byDepartment.map(([department, members]) => {
           const all = members.flatMap((person) => [...person.cells.values()].flat());
           const percent = all.length ? Math.round((all.filter(done).length / all.length) * 100) : 0;
           return `<section class="wr-people-group">
-            <header><b>${escape(department)}</b><span>${members.length} người</span><span class="wr-matrix-progress"><i style="width:${percent}%"></i></span><small>${all.filter(done).length}/${all.length} báo cáo · ${percent}%</small></header>
+            <header><div class="wr-group-name"><b>${escape(department)}</b><span>${members.length} người</span></div><div class="wr-group-progress"><span class="wr-matrix-progress"><i style="width:${percent}%"></i></span><small><b>${percent}%</b> · ${all.filter(done).length}/${all.length} báo cáo</small></div></header>
+            <div class="wr-people-cols" aria-hidden="true"><span>Nhân viên</span><span>Tiến độ</span><span>Báo cáo</span></div>
             ${members.sort((a, b) => order.indexOf(worst([...a.cells.values()].flat())) - order.indexOf(worst([...b.cells.values()].flat())) || a.name.localeCompare(b.name, 'vi')).map((person) => {
               const mine = [...person.cells.values()].flat();
               const mineDone = mine.filter(done).length;
@@ -403,7 +505,7 @@
               return `<article class="wr-people-row">
                 <div class="wr-people-who"><span class="wr-avatar">${person.picture ? `<img src="${escape(person.picture)}" alt="" referrerpolicy="no-referrer" />` : escape((person.name || '?').charAt(0).toUpperCase())}</span><span><b>${escape(person.name)}</b>${person.title ? `<small>${escape(person.title)}</small>` : ''}</span></div>
                 <div class="wr-people-score"><b>${mineDone}/${mine.length}</b><span>đã nộp</span><span class="wr-matrix-progress"><i style="width:${mine.length ? Math.round((mineDone / mine.length) * 100) : 0}%"></i></span>${counts.map(([status, n]) => `<em class="is-${status}">${statusIcon[status]} ${n} ${countLabel[status]}</em>`).join('')}</div>
-                <div class="wr-people-reports">${[...person.cells.keys()].sort((a, b) => order.indexOf(worst(person.cells.get(a))) - order.indexOf(worst(person.cells.get(b))) || a.localeCompare(b, 'vi')).map((name) => chip(person, name)).join('')}</div>
+                <div class="wr-people-reports">${[...person.cells.keys()].sort((a, b) => order.indexOf(worst(person.cells.get(a))) - order.indexOf(worst(person.cells.get(b))) || a.localeCompare(b, 'vi')).map((name) => chip(person, name)).join('')}${reportType === 'monthly' ? `<button type="button" class="wr-kpi-open" data-kpi-user="${escape(person.userId)}" data-kpi-name="${escape(person.name)}">📈 Tiến độ KPI</button>` : ''}</div>
               </article>`;
             }).join('')}
           </section>`;
@@ -426,6 +528,7 @@
       const list = filtered();
       body.innerHTML = !rows.length ? drawList(list) : overviewState.view === 'list' ? drawList(list) : drawMatrix(list);
       body.querySelectorAll('[data-report]').forEach((button) => { button.onclick = () => openReport(button.dataset.report); });
+      body.querySelectorAll('[data-kpi-user]').forEach((button) => { button.onclick = () => openKpiPopup(button.dataset.kpiUser, button.dataset.kpiName); });
       body.querySelectorAll('[data-cell]').forEach((button) => {
         button.onclick = () => {
           const split = button.dataset.cell.indexOf('|');
@@ -467,6 +570,12 @@
         drawBody();
       };
     });
+    panel.querySelector('[data-ov-detail]').onclick = (event) => {
+      overviewState.detail = !overviewState.detail;
+      event.currentTarget.classList.toggle('is-open', overviewState.detail);
+      event.currentTarget.setAttribute('aria-expanded', overviewState.detail);
+      panel.querySelector('[data-ov-detail-body]').hidden = !overviewState.detail;
+    };
     panel.querySelector('[data-ov-search]').oninput = (event) => { overviewState.search = event.target.value; drawBody(); };
     panel.querySelector('[data-ov-department]').onchange = (event) => { overviewState.department = event.target.value; drawBody(); };
   }
@@ -558,7 +667,7 @@
   let templateData = null;
   async function renderTemplates() {
     const panel = panels.templates;
-    templateData = await request('/api/work-reports/templates');
+    templateData = await typedRequest('/api/work-reports/templates');
     const { templates, departments, positions, users } = templateData;
     const departmentName = (id) => departments.find((item) => item.id === id)?.name || 'Phòng ban đã xóa';
     const positionName = (id) => { const position = positions.find((item) => item.id === id); return position ? `${departmentName(position.departmentId)} › ${position.name}` : 'Vị trí đã xóa'; };
@@ -585,7 +694,7 @@
   function editTemplate(template) {
     const { departments, positions, users } = templateData;
     const state = template ? JSON.parse(JSON.stringify(template)) : { name: '', deadline: '21:00', requireBeforeCheckout: true, targets: { departmentIds: [], positionIds: [], userIds: [] }, schedule: { frequency: 'daily', weekdays: [1, 2, 3, 4, 5, 6] }, items: [{ label: '', type: 'check', required: true }] };
-    state.schedule ||= { frequency: 'daily', weekdays: [1, 2, 3, 4, 5, 6, 7] };
+    state.schedule ||= { frequency: reportType || 'daily', weekdays: [1, 2, 3, 4, 5, 6, 7] };
     const checkList = (name, entries, selected) => `<div class="wr-checklist" data-list="${name}"><input type="search" placeholder="Tìm..." data-filter-list />${entries.map(([value, label]) => `<label><input type="checkbox" value="${escape(value)}" ${selected.includes(value) ? 'checked' : ''} /> <span>${escape(label)}</span></label>`).join('') || '<small>Chưa có. Tạo ở tab "Phòng ban & vị trí".</small>'}</div>`;
     const itemRow = (item, index) => `<div class="wr-edit-item is-${item.type}" data-index="${index}">
       <div class="wr-edit-item-top">
@@ -721,6 +830,18 @@
 
   // ---------- Start ----------
   let kpiView = null;
+  // Popup Tiến độ KPI của một nhân viên (dùng lại khung KPI, lọc theo người).
+  const kpiTitle = panels.kpi.querySelector('.wr-kpi-head h2');
+  function openKpiPopup(userId, name) {
+    openModal('');
+    modal.classList.add('is-wide');
+    panels.kpi.dataset.kpiUser = userId;
+    kpiTitle.textContent = `📈 Tiến độ KPI · ${name}`;
+    panels.kpi.hidden = false;
+    modalBody.append(panels.kpi);
+    const fail = (error) => { panels.kpi.querySelector('[data-kpi-list]').innerHTML = `<p class="kpi-empty">${escape(error.message)}</p>`; };
+    if (kpiView) kpiView.load().catch(fail); else kpiView = window.GusaKpi.mount(panels.kpi);
+  }
   const loaders = {
     history: () => renderHistory(),
     kpi: async () => { if (kpiView) await kpiView.load(); else kpiView = window.GusaKpi.mount(panels.kpi); },
@@ -739,13 +860,27 @@
   };
   tabs.addEventListener('click', (event) => { const button = event.target.closest('[data-wr-tab]'); if (button) show(button.dataset.wrTab); });
 
-  Promise.all([request('/api/me'), request('/api/work-reports/today')]).then(([{ user }, data]) => {
+  Promise.all([request('/api/me'), typedRequest('/api/work-reports/today')]).then(([{ user }, data]) => {
     me = user || me;
     today = data;
     dateLabel.textContent = `Báo cáo ${new Date(`${data.date}T00:00:00`).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}`;
     tabs.querySelectorAll('[data-manager-only]').forEach((button) => { button.hidden = !data.canManage; });
+    // Trong báo cáo ngày / tuần / tháng chỉ có Cần nộp và Lịch sử của tôi; phần quản lý nằm ở mục Quản lý báo cáo và Mẫu báo cáo.
+    if (reportType) tabs.querySelectorAll('[data-manager-only]').forEach((button) => { button.hidden = true; });
+    // Quản lý báo cáo / Mẫu báo cáo: chỉ các tab quản lý, không có Cần nộp và Lịch sử của tôi.
+    // Quản lý báo cáo: Tiến độ KPI + Theo dõi. Mẫu báo cáo: Mẫu báo cáo + Phòng ban & vị trí.
+    // Tiến độ KPI chỉ có ở báo cáo tháng.
+    const managerTabs = managerViews[managerViewKey]?.tabs.filter((tab) => tab !== 'kpi' || !reportType || reportType === 'monthly');
+    if (managerView && data.canManage && managerTabs) tabs.querySelectorAll('[data-wr-tab]').forEach((button) => { button.hidden = !managerTabs.includes(button.dataset.wrTab); });
     renderMine();
     const requested = new URLSearchParams(location.search).get('tab');
-    if (loaders[requested] && (requested === 'history' || data.canManage)) show(requested);
+    if (managerView && data.canManage && managerViewKey === 'manage') {
+      // Quản lý báo cáo: không có thanh tab; báo cáo tháng hiện Tiến độ KPI ngay dưới phần Theo dõi.
+      tabs.hidden = true;
+      document.body.classList.add('wr-is-manage');
+      dateLabel.textContent = `Theo dõi tình hình nộp báo cáo của nhân viên · ${new Date(`${data.date}T00:00:00`).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+      show('overview');
+    } else if (managerView && data.canManage) show(managerTabs.includes(requested) ? requested : managerTabs[0]);
+    else if (loaders[requested] && (requested === 'history' || (data.canManage && !reportType))) show(requested);
   }).catch((error) => { panels.mine.innerHTML = `<p class="wr-empty">${escape(error.message)}</p>`; });
 })();

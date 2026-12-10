@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Quản lý báo cáo - Quy Trình</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="management.css?v=20261105-5" />
+    <link rel="stylesheet" href="attendance-choice.css?v=20261210-four" />
+    <link rel="stylesheet" href="friendly-modern.css?v=20261210-5" />
+    <link rel="stylesheet" href="capybara-loader.css?v=20261210-3" /><link rel="stylesheet" href="logout-button.css?v=20261210-2" /><link rel="stylesheet" href="bin-button.css?v=20261210-2" /><link rel="stylesheet" href="bell-notification.css?v=20261210-2" /><script src="bin-button.js?v=20261210-1" defer></script>
+    <script src="capybara-loader.js?v=20261210-2"></script>
+  </head>
+  <body class="attendance-choice-screen">
+    <div class="mobile-menu-backdrop" data-mobile-menu-backdrop hidden></div>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="sidebar-brand"><div class="mini-logo"><img src="logo1.png?v=2" alt="" /></div><span>Gusa - Quy Trình</span><button class="sidebar-toggle" type="button" data-sidebar-toggle aria-label="Thu gọn menu"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="15" rx="3" /><path d="M9.5 4.5v15" /><path class="sidebar-toggle-arrow" d="m15.5 10-2 2 2 2" /></svg></button></div>
+        <div class="sidebar-scroll"></div>
+        <div class="sidebar-account"><div class="avatar" data-user-avatar>B</div><div><strong data-user-name>Đang tải...</strong><small data-user-role></small></div><a class="sidebar-logout gusa-logout" href="/auth/logout" aria-label="Đăng xuất"><span class="gusa-logout-btn"><span class="gusa-logout-sign"><svg viewBox="0 0 512 512" aria-hidden="true"><path d="M377.9 105.9L500.7 228.7c7.2 7.2 11.3 17.1 11.3 27.3s-4.1 20.1-11.3 27.3L377.9 406.1c-6.4 6.4-15 9.9-24 9.9c-18.7 0-33.9-15.2-33.9-33.9l0-62.1-128 0c-17.7 0-32-14.3-32-32l0-64c0-17.7 14.3-32 32-32l128 0 0-62.1c0-18.7 15.2-33.9 33.9-33.9c9 0 17.6 3.6 24 9.9zM160 96L96 96c-17.7 0-32 14.3-32 32l0 256c0 17.7 14.3 32 32 32l64 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-64 0c-53 0-96-43-96-96L0 128C0 75 43 32 96 32l64 0c17.7 0 32 14.3 32 32s-14.3 32-32 32z"></path></svg></span><span class="gusa-logout-text">Đăng xuất</span></span></a></div>
+      </aside>
+      <main class="workspace">
+        <header class="topbar"><button class="mobile-menu-toggle" type="button" data-mobile-menu-toggle aria-label="Mở menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button><div class="breadcrumbs"><span>Gusa - Quy Trình</span><span class="crumb-separator">/</span><strong>Quản lý báo cáo</strong></div><div class="top-actions"><div class="role-switch" aria-label="Vai trò"><button class="role-chip" type="button">Quản trị</button><button class="role-chip" type="button">Nhân viên</button></div><button class="top-avatar" type="button" data-top-avatar aria-label="Tài khoản">B</button></div></header>
+        <section class="attendance-choice-content">
+          <div class="attendance-choice-heading">
+            <span class="attendance-choice-eyebrow">MVGSM</span>
+            <h1>Quản lý báo cáo</h1>
+            <p>Chọn loại báo cáo để theo dõi tình hình nộp của nhân viên.</p>
+          </div>
+          <div class="attendance-choice-grid has-three has-four" aria-label="Chọn loại báo cáo">
+            <a class="attendance-choice-card" href="work-report.html?view=manage&amp;type=daily">
+              <span class="attendance-choice-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="9" y="9" width="30" height="31" rx="3" /><path d="M9 18h30M17 5v8M31 5v8M17 26h6M17 32h12" /></svg></span>
+              <span class="attendance-choice-title">Quản lý báo cáo ngày</span>
+              <span class="attendance-choice-description">Xem ai đã nộp, nộp trễ hoặc chưa nộp báo cáo ngày, theo phòng ban và nhân viên.</span>
+              <span class="attendance-choice-action">Tiếp tục <span aria-hidden="true">→</span></span>
+            </a>
+            <a class="attendance-choice-card attendance-choice-schedule" href="work-report.html?view=manage&amp;type=weekly">
+              <span class="attendance-choice-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="8" y="10" width="32" height="30" rx="3" /><path d="M8 19h32M16 6v8M32 6v8M14 26h4M22 26h4M30 26h4M14 33h4M22 33h4" /></svg></span>
+              <span class="attendance-choice-title">Quản lý báo cáo tuần</span>
+              <span class="attendance-choice-description">Theo dõi tình hình nộp báo cáo tuần của từng phòng ban và nhân viên.</span>
+              <span class="attendance-choice-action">Tiếp tục <span aria-hidden="true">→</span></span>
+            </a>
+            <a class="attendance-choice-card attendance-choice-online" href="work-report.html?view=manage&amp;type=monthly">
+              <span class="attendance-choice-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M8 40h32M12 34V24M20 34V16M28 34V20M36 34V10" /><path d="m12 18 8-8 8 6 8-8" /></svg></span>
+              <span class="attendance-choice-title">Quản lý báo cáo tháng · KPI</span>
+              <span class="attendance-choice-description">Theo dõi báo cáo tháng, tiến độ KPI của nhân viên và duyệt KPI.</span>
+              <span class="attendance-choice-action">Tiếp tục <span aria-hidden="true">→</span></span>
+            </a>
+            <a class="attendance-choice-card" href="work-progress.html">
+              <span class="attendance-choice-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M8 12h20M8 24h14M8 36h24" /><path d="M34 8v8M30 12h8" /><circle cx="36" cy="30" r="7" /><path d="m33 30 2 2 4-4" /></svg></span>
+              <span class="attendance-choice-title">Theo dõi tiến độ</span>
+              <span class="attendance-choice-description">Xem nhân viên đang làm tới đâu so với mục tiêu trên Bảng công việc, ai đang chậm.</span>
+              <span class="attendance-choice-action">Tiếp tục <span aria-hidden="true">→</span></span>
+            </a>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script src="admin-menu.js?v=20261210-wbmenu"></script>
+  </body>
+</html>

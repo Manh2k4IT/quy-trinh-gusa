@@ -55,6 +55,8 @@
     // The most recent report that attached something to this item.
     const latestAttachment = (entry, itemId) => [...entry.reports].reverse().find((report) => report.attachments?.[itemId]);
     const openTables = new Set();
+    // Mẫu tuần: số liệu từng tuần; mẫu ngày: từng ngày. Mẫu tháng chỉ nộp 1 lần nên không có bảng chi tiết.
+    const periodWord = (entry) => (entry.frequency === 'weekly' ? 'tuần' : 'ngày');
 
     const params = new URLSearchParams(location.search);
     const now = new Date();
@@ -78,7 +80,8 @@
 
     function renderList() {
       const query = search.value.trim().toLowerCase();
-      const people = data.people.filter((person) => !query || `${person.name} ${person.department} ${person.title}`.toLowerCase().includes(query));
+      const onlyUser = root.dataset.kpiUser || '';
+      const people = data.people.filter((person) => (!onlyUser || person.userId === onlyUser) && (!query || `${person.name} ${person.department} ${person.title}`.toLowerCase().includes(query)));
       if (!data.people.length) {
         list.innerHTML = `<div class="kpi-empty"><span aria-hidden="true">📈</span><b>Chưa có KPI trong tháng này</b><small>${data.canManage ? 'Vào Báo cáo công việc → Mẫu báo cáo, bật "📈 Mẫu báo cáo KPI" và đặt chỉ tiêu cho các mục nhập số.' : 'Bạn chưa được giao mẫu báo cáo KPI.'}</small>${data.canManage ? '<a href="work-report.html?tab=templates">Mở Mẫu báo cáo ›</a>' : ''}</div>`;
         return;
@@ -115,11 +118,11 @@
               ${entry.weightTotal ? `<tfoot><tr><td colspan="4">Tổng</td><td>${number(entry.weightTotal, 1)}</td><td></td><td class="kpi-sheet-points">${number(entry.score)}</td></tr></tfoot>` : ''}
             </table></div>
             ${entry.kpiPercent !== null ? `<div class="kpi-score ${level(entry.kpiPercent)}${entry.hidden ? ' is-provisional' : ''}"><span>% KPI tháng${entry.hidden ? ' · tạm tính, chờ duyệt' : ''}</span><b>${number(entry.kpiPercent, 1)}%</b><small>${entry.weightTotal ? `= ${number(entry.score)} điểm đạt / ${number(entry.weightTotal, 1)} điểm chuẩn` : 'trung bình tỉ lệ hoàn thành (chưa đặt điểm chuẩn)'} · dùng để tính P3</small></div>` : ''}` : '<p class="kpi-note">Mẫu này chưa có mục nhập số nên chỉ tính tỷ lệ nộp báo cáo.</p>'}
-            ${entry.reports.length ? `<button type="button" class="kpi-toggle" data-toggle-table="${escape(tableKey)}">${openTables.has(tableKey) ? 'Ẩn số liệu từng ngày ▴' : `Xem số liệu từng ngày (${entry.reports.length}) ▾`}</button>
-              ${openTables.has(tableKey) ? `<div class="kpi-table-wrap"><table class="kpi-table"><thead><tr><th>Ngày</th>${numberMetrics.map((metric) => `<th>${escape(metric.label)}</th>`).join('')}<th>Trạng thái</th></tr></thead><tbody>${entry.reports.map((report) => `<tr><td>${escape(report.periodLabel)}</td>${numberMetrics.map((metric) => `<td>${number(report.values[metric.itemId], 1)}${report.attachments?.[metric.itemId] ? ` <span class="kpi-cell-attach">${attachmentChips(report.attachments[metric.itemId], true)}</span>` : ''}</td>`).join('')}<td><span class="kpi-chip ${report.late ? 'is-late' : 'is-done'}">${report.late ? 'Nộp trễ' : 'Đúng hạn'}</span></td></tr>`).join('')}</tbody></table></div>` : ''}` : ''}
+            ${entry.reports.length && entry.frequency !== 'monthly' ? `<button type="button" class="kpi-toggle" data-toggle-table="${escape(tableKey)}">${openTables.has(tableKey) ? `Ẩn số liệu từng ${periodWord(entry)} ▴` : `Xem số liệu từng ${periodWord(entry)} (${entry.reports.length}) ▾`}</button>
+              ${openTables.has(tableKey) ? `<div class="kpi-table-wrap"><table class="kpi-table"><thead><tr><th>${entry.frequency === 'weekly' ? 'Tuần' : 'Ngày'}</th>${numberMetrics.map((metric) => `<th>${escape(metric.label)}</th>`).join('')}<th>Trạng thái</th></tr></thead><tbody>${entry.reports.map((report) => `<tr><td>${escape(report.periodLabel)}</td>${numberMetrics.map((metric) => `<td>${number(report.values[metric.itemId], 1)}${report.attachments?.[metric.itemId] ? ` <span class="kpi-cell-attach">${attachmentChips(report.attachments[metric.itemId], true)}</span>` : ''}</td>`).join('')}<td><span class="kpi-chip ${report.late ? 'is-late' : 'is-done'}">${report.late ? 'Nộp trễ' : 'Đúng hạn'}</span></td></tr>`).join('')}</tbody></table></div>` : ''}` : ''}
           </section>`;
         }).join('')}
-      </article>`).join('') : '<div class="kpi-empty"><span aria-hidden="true">🔍</span><b>Không tìm thấy nhân viên phù hợp</b></div>';
+      </article>`).join('') : (onlyUser ? '<div class="kpi-empty"><span aria-hidden="true">📈</span><b>Nhân viên này chưa có KPI trong tháng này</b><small>Chọn tháng khác hoặc giao mẫu báo cáo KPI cho nhân viên ở Mẫu báo cáo.</small></div>' : '<div class="kpi-empty"><span aria-hidden="true">🔍</span><b>Không tìm thấy nhân viên phù hợp</b></div>');
       list.querySelectorAll('[data-approve], [data-revise]').forEach((button) => {
         button.onclick = async () => {
           const revise = button.hasAttribute('data-revise');
