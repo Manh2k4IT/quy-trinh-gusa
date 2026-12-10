@@ -97,3 +97,15 @@ account name, so the row never reflows.
 
 .gusa-logout:focus-visible { outline: none; }
 .gusa-logout:focus-visible .gusa-logout-btn { outline: 3px solid rgba(255, 65, 65, .35); outline-offset: 2px; }
+
+/* Gọn hơn: nút tròn 36px, mở rộng 116px. */
+.sidebar-account .sidebar-logout.gusa-logout { flex-basis: 36px; width: 36px; height: 36px; }
+.gusa-logout-btn { width: 36px; height: 36px; box-shadow: 1px 2px 8px rgba(0, 0, 0, 0.16); }
+.gusa-logout-sign svg { width: 14px; }
+.gusa-logout-text { font-size: .8rem; }
+.gusa-logout:hover .gusa-logout-btn,
+.gusa-logout:focus-visible .gusa-logout-btn { width: 116px; }
+.gusa-logout:hover .gusa-logout-sign,
+.gusa-logout:focus-visible .gusa-logout-sign { padding-left: 14px; }
+.gusa-logout:hover .gusa-logout-text,
+.gusa-logout:focus-visible .gusa-logout-text { padding-right: 8px; }

@@ -9,6 +9,46 @@ const adminMenu = document.querySelector("[data-admin-menu]");
 const adminMenuLabel = document.querySelector("[data-admin-menu-label]");
 const loginImageWelcome = document.querySelector("[data-login-image-welcome]");
 
+// Ngày hôm nay và một câu động lực, đổi mỗi ngày.
+(function renderChartDaily() {
+  const box = document.querySelector("[data-chart-daily]");
+  if (!box) return;
+  // Lấy từ bảng Sứ mệnh · Tầm nhìn · Giá trị cốt lõi, tự chuyển câu.
+  const quotes = [
+    ["Sứ mệnh", "Đồng hành cùng cộng đồng thời trang bền vững, mang đến sản phẩm linen chất lượng và kiến tạo cơ hội kinh doanh đáng tự hào."],
+    ["Tầm nhìn", "Đến năm 2035, trở thành nền tảng kết nối và phát triển hệ sinh thái thời trang bền vững hàng đầu Việt Nam."],
+    ["Giá trị cốt lõi", "Dụng tâm · Cộng sinh · Học hỏi phát triển."],
+  ];
+  const today = new Date();
+  const weekday = today.toLocaleDateString("vi-VN", { weekday: "long" });
+  box.querySelector("[data-chart-daily-day]").textContent = weekday.charAt(0).toUpperCase() + weekday.slice(1);
+  box.querySelector("[data-chart-daily-date]").textContent = `Ngày ${today.getDate()} tháng ${today.getMonth() + 1}, ${today.getFullYear()}`;
+  const quoteElement = box.querySelector("[data-chart-daily-quote]");
+  let index = 0;
+  let paused = false;
+  const show = () => {
+    const [label, text] = quotes[index];
+    quoteElement.innerHTML = "";
+    const title = document.createElement("b");
+    title.textContent = `${label}: `;
+    quoteElement.append(title, text);
+  };
+  show();
+  box.addEventListener("mouseenter", () => { paused = true; });
+  box.addEventListener("mouseleave", () => { paused = false; });
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    setInterval(() => {
+      if (paused || document.hidden) return;
+      quoteElement.classList.add("is-leaving");
+      setTimeout(() => {
+        index = (index + 1) % quotes.length;
+        show();
+        quoteElement.classList.remove("is-leaving");
+      }, 350);
+    }, 7000);
+  }
+})();
+
 function openWelcomeImage() {
   if (!loginImageWelcome) return;
   const closeButton = loginImageWelcome.querySelector("[data-login-image-close]");

@@ -5768,3 +5768,30 @@ body[data-theme="dark"] .chart-presentation-board .presentation-people-count,
 body[data-theme="dark"] .chart-presentation-board .presentation-face-more { color: #c8ced8; background: #2a3340; }
 body[data-theme="dark"] .chart-presentation-board .presentation-groups { border-top-color: var(--org-border); }
 body[data-theme="dark"] .chart-presentation-board .presentation-group { border-color: var(--org-border); }
+
+/* Sơ đồ tổ chức: ngày hôm nay + câu động lực ở góc phải tiêu đề. */
+.chart-daily { display: flex; align-items: center; gap: 1rem; max-width: min(560px, 55%); margin-left: auto; padding: 0.7rem 1rem 0.7rem 0.8rem; border: 1px solid #e4e7ec; border-radius: 16px; background: rgba(255, 255, 255, 0.75); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 8px 20px -14px rgba(16, 24, 40, 0.25); backdrop-filter: blur(6px); }
+.chart-daily-date { display: grid; flex: 0 0 auto; gap: 0.1rem; padding: 0.35rem 0.85rem 0.35rem 0.4rem; border-right: 1px solid #e4e7ec; }
+.chart-daily-day { color: #2c5a41; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.chart-daily-date strong { color: #1f2937; font-size: 0.92rem; white-space: nowrap; }
+.chart-daily-quote { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; color: #475467; font-size: 0.86rem; font-style: italic; line-height: 1.45; }
+.chart-daily-quote svg { width: 18px; height: 18px; flex: 0 0 18px; margin-top: 1px; fill: #f5c451; stroke: #d9a521; stroke-width: 1.2; stroke-linejoin: round; }
+.chart-daily ~ .google-add-button { margin-left: 0; }
+body[data-theme="dark"] .chart-daily { border-color: #2a3340; background: rgba(27, 34, 44, 0.8); }
+body[data-theme="dark"] .chart-daily-date { border-right-color: #2a3340; }
+body[data-theme="dark"] .chart-daily-day { color: #7fc79b; }
+body[data-theme="dark"] .chart-daily-date strong { color: #e6e9ef; }
+body[data-theme="dark"] .chart-daily-quote { color: #a3acb9; }
+@media (max-width: 900px) { .chart-daily { max-width: none; width: 100%; margin-left: 0; } .page-heading:has(.chart-daily) { flex-wrap: wrap; } }
+
+.chart-daily-quote span { transition: opacity 350ms ease, transform 350ms ease; }
+.chart-daily-quote span.is-leaving { opacity: 0; transform: translateY(4px); }
+.chart-daily-quote b { color: #2c5a41; font-style: normal; font-weight: 700; }
+body[data-theme="dark"] .chart-daily-quote b { color: #7fc79b; }
+.chart-daily { max-width: min(640px, 58%); }
+.chart-daily-quote { align-items: center; min-height: calc(1.45em * 3); }
+.chart-daily-quote span { display: block; }
+/* Icon phòng ban đậm hơn. */
+.chart-presentation-board .presentation-department-icon { color: color-mix(in srgb, var(--presentation-tone) 82%, #000); background: color-mix(in srgb, var(--presentation-tone) 24%, #fff); }
+.chart-presentation-board .presentation-department-icon svg { width: 20px; height: 20px; stroke-width: 2.3; }
+body[data-theme="dark"] .chart-presentation-board .presentation-department-icon { color: color-mix(in srgb, var(--presentation-tone) 70%, #fff); background: color-mix(in srgb, var(--presentation-tone) 30%, #1b222c); }

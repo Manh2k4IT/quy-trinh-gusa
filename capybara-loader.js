@@ -30,9 +30,12 @@ Loaded in <head> so the cover is up before the page draws.
     const watcher = new MutationObserver(() => { if (mount()) watcher.disconnect(); });
     watcher.observe(document.documentElement, { childList: true });
   }
+  // Gỡ màn che ngay khi nội dung trang đã dựng xong, không đợi ảnh, âm thanh hay font tải hết.
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hide, { once: true });
+  else hide();
   window.addEventListener('load', hide);
-  // Never leave the page covered, even if an image or font is slow.
-  setTimeout(hide, 8000);
+  // Never leave the page covered, even if something is slow.
+  setTimeout(hide, 4000);
   // Coming back with the browser's Back button shows the page as it was.
   window.addEventListener('pageshow', (event) => { if (event.persisted) hide(); });
 
