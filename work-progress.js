@@ -33,7 +33,7 @@
 
   function header() {
     return `<header class="wp-head">
-      <div><span class="wp-eyebrow">MVGSM</span><h1>Theo dõi tiến độ</h1><p>Nhân viên được giao việc từ Bảng MVGSM tổng — nhấn vào một người để xem tiến độ.</p></div>
+      <div><span class="wp-eyebrow">MVGSM</span><h1>Theo dõi tiến độ</h1><p>Nhân viên có việc trong tháng (việc MVGSM giao và việc tự thêm) — nhấn vào một người để xem tiến độ.</p></div>
       <label class="wp-month">Tháng<input type="month" value="${month}" data-month /></label>
     </header>`;
   }
@@ -41,7 +41,7 @@
   function personRow(entry) {
     return `<button type="button" class="wp-row" data-person="${escape(entry.user.id)}">
       ${avatar(entry.user)}
-      <span class="wp-row-name"><b>${escape(entry.user.name)}</b><small>${entry.assignedCount} việc MVGSM giao · ${updated(entry.lastUpdate)}</small></span>
+      <span class="wp-row-name"><b>${escape(entry.user.name)}</b><small>${entry.assignedCount} việc MVGSM giao · ${entry.items.length - entry.assignedCount} việc riêng · ${updated(entry.lastUpdate)}</small></span>
       <span class="wp-row-bar">${stack(entry)}<span class="wp-counts">${columns.map(([key, label]) => `<span class="is-${key}">${label} <b>${entry.counts[key]}</b></span>`).join('')}</span></span>
       <span class="wp-rate ${level(entry.rate)}">${pct(entry.rate)}</span>
       <span class="wp-go" aria-hidden="true">›</span>
@@ -62,7 +62,7 @@
     }).sort((a, b) => (a.rate ?? 999) - (b.rate ?? 999));
     return `${header()}
       <section class="wp-summary">
-        <div><span>Nhân viên được giao</span><b>${all.length}</b></div>
+        <div><span>Nhân viên có việc</span><b>${all.length}</b></div>
         <div><span>Việc hoàn thành</span><b>${items.filter((item) => item.status === 'done').length}<small> / ${items.length}</small></b></div>
         <div><span>Tiến độ trung bình</span><b class="${level(avg)}">${pct(avg)}</b></div>
         <div><span>Đang chậm (&lt; 70%)</span><b class="${behind ? 'is-bad' : ''}">${behind}</b></div>
@@ -71,7 +71,7 @@
         <input type="search" placeholder="Tìm nhân viên…" value="${escape(query)}" data-search />
         <div class="wp-seg">${[['all', 'Tất cả'], ['behind', 'Đang chậm'], ['good', 'Đạt mục tiêu']].map(([key, label]) => `<button type="button" class="${filter === key ? 'is-active' : ''}" data-filter="${key}">${label}</button>`).join('')}</div>
       </div>
-      ${shown.length ? `<div class="wp-list">${shown.map(personRow).join('')}</div>` : `<p class="wp-empty">${all.length ? 'Không có nhân viên phù hợp bộ lọc.' : 'Tháng này chưa có ai được giao việc trong Bảng MVGSM tổng.'}</p>`}`;
+      ${shown.length ? `<div class="wp-list">${shown.map(personRow).join('')}</div>` : `<p class="wp-empty">${all.length ? 'Không có nhân viên phù hợp bộ lọc.' : 'Tháng này chưa có ai có việc trên Bảng công việc.'}</p>`}`;
   }
 
   function cardHtml(item) {

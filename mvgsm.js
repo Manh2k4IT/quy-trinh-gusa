@@ -238,7 +238,7 @@ function createMvgsm({ dataPath, users, getUserKey, getCurrentUser, isManagement
         const count = (status) => items.filter((item) => item.status === status).length;
         const lastUpdate = items.map((item) => item.date).filter(Boolean).sort().pop() || "";
         return { user: person, assignedCount: items.filter((item) => item.origin === "mvgsm").length, items, rate, counts: { todo: count("todo"), doing: count("doing"), done: count("done") }, lastUpdate };
-      }).filter((entry) => entry.assignedCount > 0);
+      }).filter((entry) => entry.items.length > 0);
       return sendJson(res, 200, { month, people: list }), true;
     }
     const all = readWorkBoards();
