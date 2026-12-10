@@ -249,7 +249,7 @@ function renderOverview() {
     badge.setAttribute("aria-hidden", "true");
     heading.prepend(badge);
   }
-  if (!badge.querySelector("img")) badge.innerHTML = '<img src="logo1.jpg" alt="" />';
+  if (!badge.querySelector("img")) badge.innerHTML = '<img src="logo1.png?v=2" alt="" />';
   let stats = heading.querySelector(".profile-hero-stats");
   if (!stats) {
     stats = document.createElement("div");

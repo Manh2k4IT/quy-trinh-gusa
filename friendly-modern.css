@@ -1,0 +1,139 @@
+/* Friendly Modern: the look shared by every page of the app.
+   Loaded last on each page. It changes shapes, spacing, shadows and soft colour tints only; each page keeps its own layout.
+   The accent follows the colour chosen in "Giao diện" (var(--navy)). Colour changes apply to the light theme only,
+   so the dark theme keeps its own colours and gains just the rounder shapes. */
+
+body {
+  --fm-radius-xl: 26px;
+  --fm-radius-lg: 20px;
+  --fm-radius: 14px;
+  --fm-radius-sm: 12px;
+  --fm-shadow: 0 1px 2px rgba(36, 31, 58, .04), 0 10px 26px rgba(36, 31, 58, .06);
+  --fm-shadow-hover: 0 4px 10px rgba(36, 31, 58, .05), 0 20px 40px rgba(36, 31, 58, .1);
+  --fm-tint: color-mix(in srgb, var(--navy) 10%, #fff);
+  --fm-tint-strong: color-mix(in srgb, var(--navy) 18%, #fff);
+  --fm-ring: color-mix(in srgb, var(--navy) 22%, transparent);
+}
+
+body:not([data-theme="dark"]) {
+  --surface: #f7f6fb;
+  --line: #ebe9f2;
+  --muted: #77738c;
+}
+
+/* ------------------------------------------------------------------ page background */
+body:not([data-theme="dark"]) .app-shell > .workspace {
+  background:
+    radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--navy) 7%, transparent) 0, transparent 30%),
+    radial-gradient(circle at 100% 18%, #e8f5ff 0, transparent 28%),
+    radial-gradient(circle at 60% 100%, #eef9f2 0, transparent 30%),
+    #f9f8fc;
+}
+body:not([data-theme="dark"]) :is(.attendance-choice-content, .proposal-content, .report-content, .payment-page, .profile-content, .member-profile-content, .chart-content, .empty-content) { background: transparent; }
+
+/* ------------------------------------------------------------------ sidebar */
+body:not([data-theme="dark"]) .sidebar { border-right-color: var(--line); background: #fff; }
+body:not([data-theme="dark"]) .sidebar-brand { border-bottom-color: var(--line); }
+.sidebar .menu-item { margin: 1px 0; border-radius: var(--fm-radius); transition: background .18s ease, color .18s ease; }
+.sidebar .menu-item .menu-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 10px; transition: background .18s ease, color .18s ease, transform .2s ease; }
+.sidebar .menu-item:hover .menu-icon { transform: scale(1.06); }
+body:not([data-theme="dark"]) .sidebar .menu-item:hover { background: color-mix(in srgb, var(--navy) 6%, #fff); }
+body:not([data-theme="dark"]) .sidebar .menu-item.is-active { color: var(--navy); background: var(--fm-tint); }
+body:not([data-theme="dark"]) .sidebar .menu-item.is-active .menu-icon { color: #fff; background: var(--navy); box-shadow: 0 4px 10px var(--fm-ring); }
+.sidebar .menu-item.is-active::before { display: none; }
+body[data-theme="dark"] .sidebar .menu-item.is-active .menu-icon { background: color-mix(in srgb, var(--navy) 45%, transparent); }
+body:not([data-theme="dark"]) .sidebar-account { border-top-color: var(--line); }
+.sidebar-account .avatar { border-radius: 50%; }
+/* The photo inside follows the rounded-square frame instead of its own circle. */
+.sidebar-account .avatar img, .topbar .top-avatar img { border-radius: inherit; }
+
+/* ------------------------------------------------------------------ top bar */
+body:not([data-theme="dark"]) .topbar { border-bottom-color: var(--line); background: rgba(255, 255, 255, .78); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); }
+.topbar .top-icon { border-radius: var(--fm-radius-sm); transition: background .18s ease, transform .18s ease; }
+.topbar .top-icon:hover { transform: translateY(-1px); }
+body:not([data-theme="dark"]) .topbar .top-icon { background: color-mix(in srgb, var(--navy) 6%, #fff); }
+body:not([data-theme="dark"]) .topbar .top-icon:hover { background: var(--fm-tint-strong); }
+.topbar .top-avatar { border-radius: 50%; }
+.role-chip { border-radius: 999px; }
+:is(.notification-menu, .profile-menu, .color-menu) { border-radius: var(--fm-radius-lg); box-shadow: var(--fm-shadow-hover); overflow: hidden; }
+
+/* ------------------------------------------------------------------ headings */
+:is(.profile-page-heading, .attendance-choice-heading, .member-profile-heading, .interface-page-heading) h1,
+.workspace :is(.proposal-content, .report-content, .payment-page) > :first-child h1 { font-weight: 800; letter-spacing: -.02em; }
+.workspace :is(.eyebrow, .announcements-eyebrow, .kpi-eyebrow, .lr-eyebrow, .production-eyebrow, .recruit-eyebrow, .salary-eyebrow, .wr-eyebrow) {
+  display: inline-flex; align-items: center; gap: .45rem; width: fit-content; padding: .3rem .8rem; border-radius: 999px; letter-spacing: .1em;
+}
+body:not([data-theme="dark"]) .workspace :is(.eyebrow, .announcements-eyebrow, .kpi-eyebrow, .lr-eyebrow, .production-eyebrow, .recruit-eyebrow, .salary-eyebrow, .wr-eyebrow) { color: var(--navy); background: var(--fm-tint); }
+body[data-theme="dark"] .workspace :is(.eyebrow, .announcements-eyebrow, .kpi-eyebrow, .lr-eyebrow, .production-eyebrow, .recruit-eyebrow, .salary-eyebrow, .wr-eyebrow) { background: color-mix(in srgb, var(--navy) 25%, transparent); }
+
+/* ------------------------------------------------------------------ cards and panels */
+body :is(
+  .profile-page-heading, .profile-hero, .member-profile-heading, .member-card, .member-filters, .member-empty-state,
+  .interface-settings-panel, .interface-page-setting, .location-permission-card,
+  .announcement-card, .announcement-composer, .announcement-empty,
+  .attendance-admin-toolbar, .attendance-admin-kpis article, .attendance-late-report, .attendance-month, .attendance-week-block, .attendance-weekly-header, .attendance-network-settings, .online-filter,
+  .library-category-panel, .library-empty, .library-form, .library-toolbar,
+  .kpi-card, .kpi-empty, .kpi-metric, .lr-stat,
+  .payment-template, .payment-note,
+  .plan-assignments, .proposal-list-panel, .proposal-note, .proposal-panel, .proposal-permission-card,
+  .production-item, .recruit-card,
+  .report-item, .report-empty, .report-summary article, .report-toolbar,
+  .wr-dept, .wr-empty, .wr-item, .wr-overview-bar, .wr-person, .wr-stats div, .wr-structure-col, .wr-template-card,
+  .chart-panel, .user-table
+) { border-radius: var(--fm-radius-lg); }
+body:not([data-theme="dark"]) :is(
+  .profile-page-heading, .profile-hero, .member-profile-heading, .member-card, .member-filters, .member-empty-state,
+  .interface-settings-panel, .interface-page-setting, .location-permission-card,
+  .announcement-card, .announcement-composer, .announcement-empty,
+  .attendance-admin-toolbar, .attendance-admin-kpis article, .attendance-late-report, .attendance-month, .attendance-week-block, .attendance-weekly-header, .attendance-network-settings, .online-filter,
+  .library-category-panel, .library-empty, .library-form, .library-toolbar,
+  .kpi-card, .kpi-empty, .kpi-metric, .lr-stat,
+  .payment-template, .payment-note,
+  .plan-assignments, .proposal-list-panel, .proposal-note, .proposal-panel, .proposal-permission-card,
+  .production-item, .recruit-card,
+  .report-item, .report-empty, .report-summary article, .report-toolbar,
+  .wr-dept, .wr-empty, .wr-item, .wr-overview-bar, .wr-person, .wr-stats div, .wr-structure-col, .wr-template-card,
+  .chart-panel
+) { border-color: var(--line); box-shadow: var(--fm-shadow); }
+/* Cards you click lift a little. */
+body:not([data-theme="dark"]) :is(.member-card, .announcement-card, .kpi-card, .recruit-card, .report-item, .wr-template-card, .production-item) { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+body:not([data-theme="dark"]) :is(.member-card, .kpi-card, .recruit-card, .wr-template-card):hover { transform: translateY(-3px); box-shadow: var(--fm-shadow-hover); }
+
+/* Dialogs */
+body :is(.google-modal, .attendance-dialog, .payment-modal-card, .production-modal-card, .recruit-modal-card, .wr-modal-card, .report-detail-dialog, .proposal-modal-card, .payment-preview-dialog, .accountant-reject-dialog, .rich-popover) { border-radius: var(--fm-radius-xl); }
+body:not([data-theme="dark"]) :is(.google-modal, .attendance-dialog, .payment-modal-card, .production-modal-card, .recruit-modal-card, .wr-modal-card, .report-detail-dialog, .proposal-modal-card, .payment-preview-dialog, .accountant-reject-dialog) { box-shadow: 0 30px 70px rgba(36, 31, 58, .22); }
+dialog::backdrop { background: rgba(36, 31, 58, .38); backdrop-filter: blur(3px); }
+
+/* ------------------------------------------------------------------ buttons */
+body :is(.chart-primary-button, .modal-submit, .google-add-button, .recruit-button, .proposal-new-button, .wr-primary, .rich-primary, .attendance-primary, .payment-submit, .attendance-network-actions button, .proposal-modal-card .proposal-form button[type="submit"]) {
+  border-radius: 999px; transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+}
+body:not([data-theme="dark"]) :is(.chart-primary-button, .modal-submit, .google-add-button, .recruit-button, .proposal-new-button, .wr-primary, .rich-primary, .attendance-primary, .payment-submit, .attendance-network-actions button) { box-shadow: 0 6px 16px var(--fm-ring); }
+body :is(.chart-primary-button, .modal-submit, .google-add-button, .recruit-button, .proposal-new-button, .wr-primary, .rich-primary, .attendance-primary, .payment-submit, .attendance-network-actions button):not(:disabled):hover { transform: translateY(-1px); }
+/* Chips and filter buttons become pills. */
+body :is(.member-filter-chip, .wr-filter-chips button, .wr-range-chips button, .recruit-categories button, .online-filter-modes button, .production-stage-chip, .attachment-chip, .plan-status-tabs button, .proposal-composer-tabs button) { border-radius: 999px; }
+
+/* ------------------------------------------------------------------ form fields */
+.workspace :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea),
+:is(dialog, .google-modal) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea) {
+  border-radius: var(--fm-radius-sm); transition: border-color .15s ease, box-shadow .15s ease;
+}
+:is(.workspace, dialog, .google-modal) :is(input, select, textarea):focus-visible { border-color: var(--navy); outline: none; box-shadow: 0 0 0 4px var(--fm-ring); }
+:is(.workspace, dialog) :is(button, a):focus-visible { outline: 3px solid var(--fm-ring); outline-offset: 2px; }
+
+/* ------------------------------------------------------------------ tables */
+.user-table { overflow: hidden; }
+body:not([data-theme="dark"]) .workspace table th { background: color-mix(in srgb, var(--navy) 5%, #fff); }
+
+/* ------------------------------------------------------------------ small touches */
+.notification-badge { box-shadow: 0 2px 6px rgba(220, 38, 38, .35); }
+::selection { background: var(--fm-tint-strong); }
+.workspace ::-webkit-scrollbar { width: 12px; height: 12px; }
+.workspace ::-webkit-scrollbar-thumb { border: 4px solid transparent; border-radius: 999px; background: #d6d3e2 padding-box; }
+.workspace ::-webkit-scrollbar-thumb:hover { background-color: #b9b5cc; }
+.workspace ::-webkit-scrollbar-track { background: transparent; }
+body[data-theme="dark"] .workspace ::-webkit-scrollbar-thumb { background-color: #3a4352; }
+
+@media (prefers-reduced-motion: reduce) {
+  body * { transition: none !important; }
+}

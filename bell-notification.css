@@ -1,0 +1,99 @@
+/* Notification bell, BellNova style: adapted from the BellNova React/Framer Motion component to plain CSS for the
+   app's existing bell (admin-menu.js renders the items). Same motion as BellNova: the bell lifts on hover, shrinks on
+   press, shakes and sends out three sound waves when opened; the unread count pops in with a spring and pulses; the
+   panel springs open; items slide a little on hover. Colours follow the app: white panel and the accent chosen in
+   "Giao diện" (var(--navy)) in light mode, the app's dark panel in dark mode. */
+
+/* ------------------------------------------------------------------ bell */
+.topbar .notification-icon { position: relative; overflow: visible; transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), background .18s ease; }
+.topbar .notification-icon:hover { transform: translateY(-3px); }
+.topbar .notification-icon:active { transform: scale(.92); }
+.topbar .notification-icon.is-ringing .bell-icon { animation: bell-nova-shake .8s ease-in-out; transform-origin: 50% 8%; }
+@keyframes bell-nova-shake {
+  0% { transform: rotate(0); }
+  14% { transform: rotate(16deg); }
+  28% { transform: rotate(-14deg); }
+  42% { transform: rotate(11deg); }
+  57% { transform: rotate(-8deg); }
+  71% { transform: rotate(5deg); }
+  85% { transform: rotate(-3deg); }
+  100% { transform: rotate(0); }
+}
+
+/* Sound waves, three rings 30px → 100px. */
+.bell-nova-wave {
+  position: absolute; top: 50%; left: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px;
+  border: 1.5px solid color-mix(in srgb, var(--navy) 55%, transparent); border-radius: 50%;
+  pointer-events: none; animation: bell-nova-wave .9s ease-out forwards;
+}
+@keyframes bell-nova-wave { from { opacity: .6; transform: scale(1); } to { opacity: 0; transform: scale(3.333); } }
+body[data-theme="dark"] .bell-nova-wave { border-color: rgba(255, 255, 255, .4); }
+
+/* Unread count: spring pop and pulse. */
+.topbar .notification-icon b[data-notification-count] { border-color: #fff; box-shadow: 0 0 15px rgba(239, 68, 68, .6); animation: bell-nova-pulse 1.8s ease-out infinite; }
+.topbar .notification-icon b[data-notification-count].is-pop { animation: bell-nova-pop .45s cubic-bezier(.34, 1.8, .5, 1), bell-nova-pulse 1.8s ease-out .45s infinite; }
+@keyframes bell-nova-pop { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes bell-nova-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .35), 0 0 15px rgba(239, 68, 68, .6); }
+  70% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0), 0 0 15px rgba(239, 68, 68, .6); }
+  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0), 0 0 15px rgba(239, 68, 68, .6); }
+}
+body[data-theme="dark"] .topbar .notification-icon b[data-notification-count] { border-color: #182536; }
+
+/* ------------------------------------------------------------------ panel */
+.notification-menu.bell-nova {
+  width: min(360px, calc(100vw - 2rem)); padding: 18px; border: 1px solid var(--line, #ebe9f2); border-radius: 22px;
+  background: rgba(255, 255, 255, .97); box-shadow: 0 30px 80px rgba(36, 31, 58, .18), 0 4px 12px rgba(36, 31, 58, .06);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  transform-origin: top right; animation: bell-nova-panel .42s cubic-bezier(.3, 1.4, .5, 1);
+}
+@keyframes bell-nova-panel { from { opacity: 0; transform: translateY(-15px) scale(.94); } to { opacity: 1; transform: none; } }
+body[data-theme="dark"] .notification-menu.bell-nova { border-color: var(--line); background: color-mix(in srgb, var(--panel, #182536) 96%, transparent); box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
+
+.bell-nova-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 12px; }
+.notification-menu.bell-nova .bell-nova-head strong { margin: 0; color: var(--ink); font-size: 17px; font-weight: 700; }
+.bell-nova-summary { display: block; margin-top: 4px; color: var(--muted, #77738c); font-size: 12px; animation: bell-nova-fade .25s ease; }
+@keyframes bell-nova-fade { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.bell-nova-close { display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; padding: 0; border: 0; border-radius: 10px; color: var(--muted, #77738c); background: color-mix(in srgb, var(--navy) 6%, transparent); font-size: 20px; line-height: 1; cursor: pointer; transition: background .15s ease, color .15s ease; }
+.bell-nova-close:hover { color: var(--navy); background: color-mix(in srgb, var(--navy) 13%, transparent); }
+body[data-theme="dark"] .bell-nova-close:hover { color: #fff; background: rgba(255, 255, 255, .1); }
+
+/* Items */
+.notification-menu.bell-nova .notification-list { display: grid; gap: 8px; max-height: min(60vh, 420px); padding: 2px; overflow-y: auto; }
+.notification-menu.bell-nova .notification-link {
+  position: relative; display: flex; gap: 12px; padding: 12px; border: 1px solid transparent; border-radius: 15px;
+  background: color-mix(in srgb, var(--navy) 3%, transparent); opacity: .55;
+  transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), background .15s ease, opacity .15s ease, border-color .15s ease;
+}
+.notification-menu.bell-nova .notification-link.is-unread { border-color: color-mix(in srgb, var(--navy) 10%, transparent); background: color-mix(in srgb, var(--navy) 6%, #fff); opacity: 1; }
+.notification-menu.bell-nova .notification-link:hover,
+.notification-menu.bell-nova .notification-link:focus-visible { transform: translateX(3px); background: color-mix(in srgb, var(--navy) 10%, #fff); opacity: 1; }
+body[data-theme="dark"] .notification-menu.bell-nova .notification-link { background: rgba(255, 255, 255, .02); }
+body[data-theme="dark"] .notification-menu.bell-nova .notification-link.is-unread { border-color: rgba(255, 255, 255, .05); background: rgba(255, 255, 255, .05); }
+body[data-theme="dark"] .notification-menu.bell-nova .notification-link:hover { background: rgba(255, 255, 255, .08); }
+/* Unread dot */
+.notification-menu.bell-nova .notification-link.is-unread::after {
+  content: ""; position: absolute; top: 17px; right: 12px; width: 6px; height: 6px; border-radius: 50%;
+  background: #ef4444; box-shadow: 0 0 10px rgba(239, 68, 68, .8); animation: bell-nova-pop .3s ease;
+}
+.notification-menu.bell-nova .bell-nova-icon { display: grid; flex: 0 0 38px; width: 38px; height: 38px; place-items: center; border-radius: 12px; color: var(--navy); background: color-mix(in srgb, var(--navy) 12%, #fff); }
+.bell-nova-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.notification-menu.bell-nova .bell-nova-icon.is-update { color: #12915a; background: #e3f6ec; }
+body[data-theme="dark"] .notification-menu.bell-nova .bell-nova-icon { color: color-mix(in srgb, var(--navy) 40%, #fff); background: rgba(255, 255, 255, .07); }
+body[data-theme="dark"] .notification-menu.bell-nova .bell-nova-icon.is-update { color: #6ee7b7; }
+.notification-menu.bell-nova .notification-link p { display: block; min-width: 0; margin: 0; padding: 0 12px 0 0; border: 0; background: none; }
+.notification-menu.bell-nova .notification-link p b { display: block; color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.notification-menu.bell-nova .notification-link p span { display: block; margin-top: 4px; color: var(--muted, #77738c); font-size: 11.5px; line-height: 1.55; }
+.notification-menu.bell-nova .notification-time { display: block; margin-top: 2px; color: color-mix(in srgb, var(--muted, #77738c) 80%, transparent); font-size: 10.5px; }
+.notification-menu.bell-nova .notification-empty { padding: 1.4rem .7rem; border: 0; background: none; }
+
+/* Mark all as read */
+.bell-nova-mark-all { display: block; width: 100%; margin-top: 12px; padding: 10px 0; border: 1px solid color-mix(in srgb, var(--navy) 14%, transparent); border-radius: 12px; color: var(--navy); background: color-mix(in srgb, var(--navy) 5%, transparent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; animation: bell-nova-fade .25s ease; transition: background .15s ease, color .15s ease; }
+.bell-nova-mark-all:hover { color: #fff; background: var(--navy); }
+.bell-nova-mark-all[hidden] { display: none; }
+body[data-theme="dark"] .bell-nova-mark-all { border-color: rgba(255, 255, 255, .08); color: #cbd5e1; background: rgba(255, 255, 255, .04); }
+body[data-theme="dark"] .bell-nova-mark-all:hover { color: #fff; background: rgba(255, 255, 255, .1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .bell-nova-wave, .topbar .notification-icon.is-ringing .bell-icon, .notification-menu.bell-nova { animation: none; }
+}

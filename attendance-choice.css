@@ -66,3 +66,48 @@ body[data-theme="dark"] .attendance-network-settings textarea { color: #e2e8f0; 
   .attendance-choice-icon svg { width: 36px; height: 36px; }
   .attendance-choice-description { min-height: 0; }
 }
+
+/* Choice pages (Chấm công, Báo cáo, Quy trình, Đề xuất), friendly modern: soft pastel colour per card, big rounded corners, gentle shadows and pill buttons. */
+body.attendance-choice-screen .attendance-choice-content { background: radial-gradient(circle at 12% 8%, #f1ecff 0, transparent 34%), radial-gradient(circle at 88% 12%, #e6f6ff 0, transparent 32%), radial-gradient(circle at 70% 95%, #e9f8ef 0, transparent 30%), #fbfaf8; }
+body.attendance-choice-screen .attendance-choice-heading { margin: 1.2rem auto 2.6rem; }
+body.attendance-choice-screen .attendance-choice-eyebrow { display: inline-block; padding: .35rem .85rem; border-radius: 999px; color: #6d4aff; background: #efeaff; font-size: .72rem; font-weight: 800; letter-spacing: .1em; }
+body.attendance-choice-screen .attendance-choice-heading h1 { margin: .8rem 0 .5rem; color: #221a3a; font-size: clamp(2rem, 4.6vw, 2.8rem); font-weight: 800; letter-spacing: -.02em; }
+body.attendance-choice-screen .attendance-choice-heading p { color: #6f6a7d; }
+body.attendance-choice-screen .attendance-choice-grid.has-three { width: min(100%, 1140px); gap: 1.4rem; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card { --tone: #6d4aff; --tone-soft: #f1ecff; --tone-ring: #ddd2ff;
+  position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: stretch; overflow: hidden; min-height: 0; gap: 0; padding: 1.8rem 1.7rem 1.6rem; border: 1px solid #efedf3; border-radius: 28px; background: #fff; box-shadow: 0 2px 4px rgba(34, 26, 58, .03), 0 12px 28px rgba(34, 26, 58, .06); transition: transform .22s cubic-bezier(.2, .8, .3, 1.2), box-shadow .22s ease, border-color .22s ease; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card[hidden] { display: none; }
+/* Each card in a row gets its own colour. */
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card:nth-child(6n+2) { --tone: #e8742a; --tone-soft: #fff1e6; --tone-ring: #ffd9bd; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card:nth-child(6n+3) { --tone: #13a05f; --tone-soft: #e7f8ef; --tone-ring: #c3ecd5; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card:nth-child(6n+4) { --tone: #1f7ae0; --tone-soft: #e8f2ff; --tone-ring: #c6ddfb; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card:nth-child(6n+5) { --tone: #d6408b; --tone-soft: #fdebf4; --tone-ring: #f7c9df; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card:nth-child(6n) { --tone: #0e9aa7; --tone-soft: #e3f7f8; --tone-ring: #bde9ec; }
+/* A soft blob in the corner gives each card its colour. */
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card::before { content: ""; position: absolute; top: -70px; right: -70px; width: 180px; height: 180px; border-radius: 50%; z-index: -1; background: var(--tone-soft); transition: transform .3s ease; pointer-events: none; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card:hover,
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card:focus-visible { transform: translateY(-6px); border-color: var(--tone-ring); box-shadow: 0 4px 8px rgba(34, 26, 58, .04), 0 22px 44px rgba(34, 26, 58, .1); }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card:hover::before { transform: scale(1.18); }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card:focus-visible { outline: 3px solid var(--tone-ring); outline-offset: 3px; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card .attendance-choice-icon { align-self: flex-start; width: 62px; height: 62px; margin-bottom: 1.4rem; border-radius: 20px; color: var(--tone); background: var(--tone-soft); box-shadow: inset 0 0 0 1px var(--tone-ring); transition: transform .25s cubic-bezier(.2, .8, .3, 1.4); }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card .attendance-choice-icon svg { width: 32px; height: 32px; stroke-width: 2.2; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card:hover .attendance-choice-icon { transform: rotate(-6deg) scale(1.06); }
+body.attendance-choice-screen .attendance-choice-title { color: #221a3a; font-size: 1.2rem; font-weight: 800; line-height: 1.35; }
+body.attendance-choice-screen .attendance-choice-description { flex: 1; min-height: 0; margin-top: .55rem; color: #6f6a7d; font-size: .92rem; line-height: 1.6; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card .attendance-choice-action { min-height: 48px; margin-top: 1.5rem; padding: 0 .45rem 0 1.2rem; border-radius: 999px; color: var(--tone); background: var(--tone-soft); font-size: .92rem; font-weight: 800; transition: background .2s ease, color .2s ease; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card .attendance-choice-action span { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: #fff; background: var(--tone); font-size: 1.05rem; transition: transform .2s ease, background .2s ease, color .2s ease; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card:hover .attendance-choice-action { color: #fff; background: var(--tone); }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card:hover .attendance-choice-action span { color: var(--tone); background: #fff; transform: translateX(3px); }
+body[data-theme="dark"].attendance-choice-screen .attendance-choice-content { background: radial-gradient(circle at 12% 8%, rgba(109, 74, 255, .14) 0, transparent 34%), radial-gradient(circle at 88% 12%, rgba(56, 160, 230, .12) 0, transparent 32%), var(--surface); }
+body[data-theme="dark"].attendance-choice-screen .attendance-choice-eyebrow { color: #c9bbff; background: rgba(109, 74, 255, .2); }
+body[data-theme="dark"].attendance-choice-screen .attendance-choice-grid .attendance-choice-card { --tone-soft: color-mix(in srgb, var(--tone) 18%, transparent); --tone-ring: color-mix(in srgb, var(--tone) 40%, transparent); border-color: var(--line); background: var(--panel); box-shadow: none; }
+body[data-theme="dark"].attendance-choice-screen .attendance-choice-grid .attendance-choice-card .attendance-choice-icon { color: color-mix(in srgb, var(--tone) 55%, #fff); }
+body[data-theme="dark"].attendance-choice-screen .attendance-choice-grid .attendance-choice-card .attendance-choice-action { color: color-mix(in srgb, var(--tone) 55%, #fff); }
+body[data-theme="dark"].attendance-choice-screen :is(.attendance-choice-heading h1, .attendance-choice-title) { color: var(--ink); }
+@media (max-width: 680px) {
+  body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card { padding: 1.4rem 1.3rem 1.3rem; border-radius: 22px; }
+  body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card .attendance-choice-icon { width: 54px; height: 54px; margin-bottom: 1rem; border-radius: 17px; }
+}
+/* Cards with a cover photo (Chấm công): room under the photo, and the area tag sits as a small pill under the title. */
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card .attendance-choice-cover { margin-bottom: 1.2rem; border-radius: 18px; }
+body.attendance-choice-screen .attendance-choice-grid .attendance-choice-card .attendance-choice-location { align-self: flex-start; margin: .55rem 0 0; }

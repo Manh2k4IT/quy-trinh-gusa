@@ -453,6 +453,8 @@ function createNodeCard(node) {
   const remove = document.createElement("button");
   remove.type = "button";
   remove.textContent = "Xóa";
+  remove.setAttribute("aria-label", `Xóa ${node.name || "phòng ban"}`);
+  remove.dataset.binButton = "";
   remove.addEventListener("click", (event) => {
     event.stopPropagation();
     const idsToRemove = new Set([node.id]);

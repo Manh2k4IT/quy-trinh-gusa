@@ -1,0 +1,55 @@
+/*
+From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/tame-cobra-18
+MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
+
+The bin button used for every "Xóa" (delete) button in the app; bin-button.js turns the existing delete buttons
+into it. Class names carry the "gusa-bin" prefix. The original is 55px; the buttons here sit in lists and table
+rows, so it is drawn at 40px with every part scaled to match (change --gusa-bin-size to resize it).
+!important is used because each page styled its old delete button differently.
+*/
+.gusa-bin:not([hidden]) {
+  --gusa-bin-size: 40px;
+  display: inline-flex !important;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: var(--gusa-bin-size) !important;
+  min-width: var(--gusa-bin-size) !important;
+  height: var(--gusa-bin-size) !important;
+  min-height: var(--gusa-bin-size) !important;
+  padding: 0 !important;
+  border-radius: calc(var(--gusa-bin-size) * 15 / 55) !important;
+  background-color: rgb(255, 95, 95) !important;
+  cursor: pointer;
+  border: calc(var(--gusa-bin-size) * 3 / 55) solid rgb(255, 201, 201) !important;
+  box-shadow: none !important;
+  color: #fff !important;
+  line-height: 0;
+  transition-duration: 0.3s;
+}
+.gusa-bin-bottom {
+  width: calc(var(--gusa-bin-size) * 15 / 55);
+}
+.gusa-bin-top {
+  width: calc(var(--gusa-bin-size) * 17 / 55);
+  transform-origin: right;
+  transition-duration: 0.3s;
+}
+.gusa-bin:not(:disabled):hover .gusa-bin-top,
+.gusa-bin:focus-visible .gusa-bin-top {
+  transform: rotate(45deg);
+}
+.gusa-bin:not(:disabled):hover {
+  background-color: rgb(255, 0, 0) !important;
+}
+.gusa-bin:not(:disabled):active {
+  transform: scale(0.9);
+}
+.gusa-bin:disabled { opacity: .55; cursor: not-allowed; }
+.gusa-bin:focus-visible { outline: 3px solid rgba(255, 95, 95, .4) !important; outline-offset: 2px; }
+
+/* Production list: the delete button sits on the card's right edge, centred top to bottom. */
+.production-item-wrap .production-delete-order.gusa-bin { top: 50%; right: .9rem; transform: translateY(-50%); }
+.production-item-wrap .production-delete-order.gusa-bin:not(:disabled):active { transform: translateY(-50%) scale(0.9); }

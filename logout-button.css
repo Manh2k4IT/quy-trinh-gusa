@@ -1,0 +1,99 @@
+/*
+From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/thin-duck-22
+MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
+
+The "Đăng xuất" button at the bottom of the sidebar on every page. Class names carry the "gusa-logout" prefix.
+The link keeps a fixed 45px slot in the account row; the red button inside grows to the left on hover, over the
+account name, so the row never reflows.
+*/
+.sidebar-account .sidebar-logout.gusa-logout {
+  position: relative;
+  display: block;
+  flex: 0 0 45px;
+  width: 45px;
+  height: 45px;
+  min-height: 0;
+  margin-left: auto;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  text-decoration: none;
+}
+.sidebar-account .sidebar-logout.gusa-logout:hover { background: none; text-decoration: none; }
+
+.gusa-logout-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 45px;
+  height: 45px;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  overflow: hidden;
+  transition-duration: .3s;
+  box-shadow: 2px 2px 10px rgba(0, 0, 0, 0.199);
+  background-color: rgb(255, 65, 65);
+}
+
+.gusa-logout-sign {
+  width: 100%;
+  transition-duration: .3s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gusa-logout-sign svg {
+  width: 17px;
+}
+
+.gusa-logout-sign svg path {
+  fill: white;
+}
+
+.gusa-logout-text {
+  position: absolute;
+  right: 0%;
+  width: 0%;
+  opacity: 0;
+  color: white;
+  font-size: .95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition-duration: .3s;
+}
+
+/* "Đăng xuất" is longer than the original "Logout", so the open button is a little wider (125px in the original). */
+.gusa-logout:hover .gusa-logout-btn,
+.gusa-logout:focus-visible .gusa-logout-btn {
+  width: 140px;
+  border-radius: 40px;
+  transition-duration: .3s;
+}
+
+.gusa-logout:hover .gusa-logout-sign,
+.gusa-logout:focus-visible .gusa-logout-sign {
+  width: 30%;
+  transition-duration: .3s;
+  padding-left: 20px;
+}
+
+.gusa-logout:hover .gusa-logout-text,
+.gusa-logout:focus-visible .gusa-logout-text {
+  opacity: 1;
+  width: 70%;
+  transition-duration: .3s;
+  padding-right: 10px;
+}
+
+.gusa-logout:active .gusa-logout-btn {
+  transform: translate(2px, 2px);
+}
+
+.gusa-logout:focus-visible { outline: none; }
+.gusa-logout:focus-visible .gusa-logout-btn { outline: 3px solid rgba(255, 65, 65, .35); outline-offset: 2px; }

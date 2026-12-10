@@ -21,6 +21,7 @@ const { createRecruitment } = require("./recruitment");
 const { createWorkReports } = require("./work-reports");
 const { createDocuments } = require("./documents");
 const { createSalaries } = require("./salaries");
+const { createCashVouchers } = require("./cash-vouchers");
 
 function loadEnvFile() {
   const envPath = path.join(process.cwd(), ".env");
@@ -268,6 +269,7 @@ const serverOnlyScripts = new Set([
   "document-thumbnail-worker.js",
   "evidence-image-worker.js",
   "salaries.js",
+  "cash-vouchers.js",
 ]);
 
 function isPublicStaticPath(relativePath) {
@@ -2231,6 +2233,7 @@ const kpiPercentFor = (userId, month) => {
   const percent = Math.round((templates.reduce((sum, template) => sum + template.kpiPercent, 0) / templates.length) * 10) / 10;
   return { percent, approved: templates.every((template) => template.approval?.status === "approved") };
 };
+const cashVouchers = createCashVouchers({ dataPath, getCurrentUser, isManagementUser, sendJson, send });
 const salaries = createSalaries({ dataPath, users, getCurrentUser, isManagementUser, sendJson, send, currentMonth: () => getLocalDateKey().slice(0, 7), kpiPercentFor });
 const workReports = createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, sendJson, send, getUserKey: getAttendanceUserKey, getLocalDateKey, getLocalMinutes, notify: sendUserNotification });
 const documents = createDocuments({ dataPath, getCurrentUser, isManagementUser, sendJson, send, getUserKey: getAttendanceUserKey });
@@ -3064,6 +3067,7 @@ const server = http.createServer(async (req, res) => {
     if (await workReports.handle(req, res)) return;
     if (await documents.handle(req, res)) return;
     if (await salaries.handle(req, res)) return;
+    if (await cashVouchers.handle(req, res)) return;
     if (await recruitment.handlePublic(req, res)) return;
     if (req.method === "GET" && req.url === "/api/push/web-config") return serveFirebaseWebConfig(req, res);
     if (req.method === "GET" && req.url === "/api/notifications") return serveNotifications(req, res);
@@ -3188,7 +3192,7 @@ const server = http.createServer(async (req, res) => {
         return redirect(res, `/auth/google?returnTo=${encodeURIComponent(`${requestUrl.pathname}${requestUrl.search}`)}`);
       }
     }
-    if (req.url === "/attendance-choice.html" || ["/report-choice.html", "/proposal-choice.html", "/process-choice.html", "/recruitment.html", "/documents.html", "/announcements.html", "/work-report.html", "/kpi.html"].includes(req.url.split("?")[0])) {
+    if (req.url === "/attendance-choice.html" || ["/report-choice.html", "/proposal-choice.html", "/process-choice.html", "/recruitment.html", "/documents.html", "/announcements.html", "/work-report.html", "/kpi.html", "/cash-flow.html", "/cash-flow-report.html", "/cash-flow-daily.html"].includes(req.url.split("?")[0])) {
       const currentUser = getCurrentUser(req);
       if (!allowLocalDevAccess && (!currentUser || currentUser.status !== "active")) return redirect(res, "/");
     }

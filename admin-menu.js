@@ -43,7 +43,9 @@ function applySharedAppearance() {
 const sharedAppearanceStyles = document.createElement('link');
 sharedAppearanceStyles.rel = 'stylesheet';
 sharedAppearanceStyles.href = '/shared-appearance.css?v=20261007-1';
-document.head.append(sharedAppearanceStyles);
+// Friendly Modern (friendly-modern.css) must stay last so its shapes win over the shared theme colours.
+const friendlyModernStyles = document.querySelector('link[href*="friendly-modern.css"]');
+if (friendlyModernStyles) friendlyModernStyles.before(sharedAppearanceStyles); else document.head.append(sharedAppearanceStyles);
 applySharedAppearance();
 
 // Thanh trên cùng: thêm chuông thông báo, nút sáng/tối và bảng màu cho các trang chưa có.
@@ -508,6 +510,28 @@ function initializeNotificationCenter(user) {
   if (!button || !list || window.refreshNotifications) return;
   const count = button.querySelector('[data-notification-count]');
   const seenKey = `gusa-seen-notifications-${user?.id || user?.email || ''}`;
+  // BellNova look (bell-notification.css): header with the unread summary and a close button, "mark all" at the bottom.
+  menu.classList.add('bell-nova');
+  const title = menu.querySelector(':scope > strong');
+  const head = document.createElement('div');
+  head.className = 'bell-nova-head';
+  head.innerHTML = '<div><strong>Thông báo</strong><small class="bell-nova-summary" data-bell-summary></small></div><button type="button" class="bell-nova-close" data-bell-close aria-label="Đóng thông báo">×</button>';
+  if (title) title.replaceWith(head); else menu.prepend(head);
+  const summary = head.querySelector('[data-bell-summary]');
+  const markAll = document.createElement('button');
+  markAll.type = 'button';
+  markAll.className = 'bell-nova-mark-all';
+  markAll.textContent = 'Đánh dấu đã đọc tất cả';
+  markAll.hidden = true;
+  list.after(markAll);
+  head.querySelector('[data-bell-close]').addEventListener('click', () => { menu.hidden = true; });
+  const bellIcons = {
+    action: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /></svg>',
+    update: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>',
+    other: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>',
+  };
+  const iconOf = (item) => `<span class="bell-nova-icon${item.kind === 'update' ? ' is-update' : ''}">${bellIcons[item.kind] || bellIcons.other}</span>`;
+  let lastCount = '';
   const readSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(seenKey) || '[]')); } catch { return new Set(); } };
   const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   let items = [];
@@ -538,12 +562,21 @@ function initializeNotificationCenter(user) {
     const unread = items.filter((item) => !seen.has(seenIdOf(item)));
     const visible = items.filter((item) => !seen.has(seenIdOf(item)) || keepVisible.has(seenIdOf(item)));
     list.innerHTML = visible.length
-      ? visible.map((item) => `<a class="notification-link${seen.has(seenIdOf(item)) ? '' : ' is-unread'}" href="${escape(item.url)}" data-notification-id="${escape(seenIdOf(item))}"><p><b>${escape(item.title)}</b><span>${escape(item.text)}</span>${item.time ? `<time class="notification-time" datetime="${escape(item.time)}">${escape(timeAgo(item.time))}</time>` : ''}</p></a>`).join('')
+      ? visible.map((item) => `<a class="notification-link${seen.has(seenIdOf(item)) ? '' : ' is-unread'}" href="${escape(item.url)}" data-notification-id="${escape(seenIdOf(item))}">${iconOf(item)}<p><b>${escape(item.title)}</b><span>${escape(item.text)}</span>${item.time ? `<time class="notification-time" datetime="${escape(item.time)}">${escape(timeAgo(item.time))}</time>` : ''}</p></a>`).join('')
       : '<p class="notification-empty">Không có thông báo mới.</p>';
     if (count) {
       count.textContent = unread.length > 99 ? '99+' : String(unread.length);
       count.hidden = !unread.length;
+      // The number springs in whenever it changes, like BellNova.
+      if (count.textContent !== lastCount && unread.length) {
+        count.classList.remove('is-pop');
+        void count.offsetWidth;
+        count.classList.add('is-pop');
+      }
+      lastCount = count.textContent;
     }
+    summary.textContent = unread.length ? `${unread.length} thông báo chưa đọc` : 'Bạn đã xem hết thông báo';
+    markAll.hidden = !unread.length;
     renderMenuBadges(unread);
     document.dispatchEvent(new CustomEvent('gusa:notifications', { detail: { items } }));
   };
@@ -598,6 +631,29 @@ function initializeNotificationCenter(user) {
     const seen = readSeen();
     keepVisible = new Set(items.filter((item) => item.kind === 'update' && !seen.has(seenIdOf(item))).map(seenIdOf));
     keepVisible.forEach((id) => seen.add(id));
+    saveSeen(seen);
+    render();
+  });
+  button.addEventListener('click', () => requestAnimationFrame(() => {
+    if (menu.hidden) return;
+    button.classList.remove('is-ringing');
+    void button.offsetWidth;
+    button.classList.add('is-ringing');
+    [0, 1, 2].forEach((index) => {
+      const wave = document.createElement('span');
+      wave.className = 'bell-nova-wave';
+      wave.style.animationDelay = `${index * 0.12}s`;
+      button.append(wave);
+      setTimeout(() => wave.remove(), 1300);
+    });
+  }));
+  // Đánh dấu đã đọc tất cả: các thông báo vẫn hiện (mờ đi) đến lần mở chuông sau.
+  markAll.addEventListener('click', () => {
+    const seen = readSeen();
+    items.forEach((item) => {
+      if (!seen.has(seenIdOf(item))) keepVisible.add(seenIdOf(item));
+      seen.add(seenIdOf(item));
+    });
     saveSeen(seen);
     render();
   });
@@ -825,6 +881,8 @@ if (sidebarScroll) {
       <a class="menu-item" href="report-choice.html" data-feature="reports" data-report-menu hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><rect x="5" y="11" width="3" height="7" rx="0.8"/><rect x="10.5" y="6" width="3" height="12" rx="0.8"/><rect x="16" y="13" width="3" height="5" rx="0.8"/></svg></span><span>Duyệt đề xuất</span></a>
       <a class="menu-item" href="salary.html" data-salary-menu hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span><span>Lương nhân viên</span></a>
     </nav>
+    <p class="menu-label">DÒNG TIỀN</p>
+    <nav class="menu" aria-label="Menu dòng tiền"><a class="menu-item" href="cash-flow.html"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21Z"/><path d="M9.5 8h5M9.5 12h5M9.5 16h3"/></svg></span><span>Phiếu thu chi</span></a><a class="menu-item" href="cash-flow-report.html"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="0.8"/><rect x="12.5" y="8" width="3" height="10" rx="0.8"/><path d="M19.5 18V5"/></svg></span><span>Báo cáo thu/chi</span></a><a class="menu-item" href="cash-flow-daily.html"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M12 13v5M10 14.5h3a1 1 0 0 1 0 2h-2a1 1 0 0 0 0 2h3"/></svg></span><span>Thống kê tiền theo ngày</span></a></nav>
     <p class="menu-label">CÀI ĐẶT</p>
     <nav class="menu"><a class="menu-item" href="interface-settings.html"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11M18 6h3M3 12h3M10 12h11M3 18h13M20 18h1"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span>Cài đặt</span></a></nav>
     <p class="menu-label" data-admin-menu-label>QUẢN TRỊ</p>
@@ -852,6 +910,17 @@ if (sidebarScroll) {
       link.setAttribute('aria-current', 'page');
     }
   });
+  // Giữ vị trí cuộn của menu khi chuyển trang (menu được dựng lại ở mỗi trang).
+  const sidebarScrollKey = 'gusa-sidebar-scroll';
+  const restoreSidebarScroll = () => {
+    const saved = Number(sessionStorage.getItem(sidebarScrollKey));
+    if (Number.isFinite(saved) && sessionStorage.getItem(sidebarScrollKey) !== null) sidebarScroll.scrollTop = saved;
+    else sidebarScroll.querySelector('.menu-item.is-active')?.scrollIntoView({ block: 'nearest' });
+  };
+  const saveSidebarScroll = () => sessionStorage.setItem(sidebarScrollKey, String(Math.round(sidebarScroll.scrollTop)));
+  restoreSidebarScroll();
+  sidebarScroll.addEventListener('scroll', saveSidebarScroll, { passive: true });
+  window.addEventListener('pagehide', saveSidebarScroll);
 
   fetch('/api/me', { cache: 'no-store' })
     .then((response) => {
@@ -953,7 +1022,9 @@ if (sidebarScroll) {
         proposalStatus.hidden = false;
       }
       console.error('Không tải được thông tin menu.', error);
-    });
+    })
+    // Các mục theo quyền vừa hiện / ẩn làm menu đổi chiều cao: đặt lại vị trí cuộn.
+    .finally(() => requestAnimationFrame(restoreSidebarScroll));
 
   const appShell = document.querySelector('.app-shell');
   const sidebarToggle = document.querySelector('[data-sidebar-toggle]');

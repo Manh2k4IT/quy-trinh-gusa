@@ -1,0 +1,208 @@
+/*
+From Uiverse.io by Novaxlo - https://uiverse.io/Novaxlo/kind-snail-5
+MIT License, Copyright (c) Novaxlo (Novaxlo)
+
+Capybara loader. Class names and keyframes carry the "gusa-capy-" prefix so they cannot clash with the app's styles.
+The drawing is sized in em: change font-size on .gusa-capy-loader to make it bigger or smaller.
+Used by capybara-loader.js for the whole-page cover while a page opens and in place of "Đang tải..." text.
+*/
+.gusa-capy-loader {
+  width: 14em;
+  height: 10em;
+  position: relative;
+  z-index: 1;
+  --color: rgb(204, 125, 45);
+  --color2: rgb(83, 56, 28);
+  transform: scale(0.75);
+}
+.gusa-capy-loader *, .gusa-capy-loader *::before, .gusa-capy-loader *::after { box-sizing: content-box; }
+.gusa-capy-body {
+  width: 100%;
+  height: 7.5em;
+  position: relative;
+  z-index: 1;
+}
+.gusa-capy-track {
+  width: 100%;
+  height: 2.5em;
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+}
+.gusa-capy-torso {
+  width: 85%;
+  height: 100%;
+  background: linear-gradient(var(--color), 90%, var(--color2));
+  border-radius: 45%;
+  position: relative;
+  z-index: 1;
+  animation: gusa-capy-movebody 1s linear infinite;
+}
+.gusa-capy-head {
+  width: 7.5em;
+  height: 7em;
+  bottom: 0em;
+  right: 0em;
+  position: absolute;
+  background-color: var(--color);
+  z-index: 3;
+  border-radius: 3.5em;
+  box-shadow: -1em 0em var(--color2);
+  animation: gusa-capy-movebody 1s linear infinite;
+}
+.gusa-capy-ear {
+  width: 2em;
+  height: 2em;
+  background: linear-gradient(-45deg, var(--color), 90%, var(--color2));
+  top: 0em;
+  left: 0em;
+  border-radius: 100%;
+  position: absolute;
+  overflow: hidden;
+  z-index: 3;
+}
+.gusa-capy-ear:nth-child(2) {
+  left: 5em;
+  background: linear-gradient(25deg, var(--color), 90%, var(--color2));
+}
+.gusa-capy-ear-inner {
+  width: 100%;
+  height: 1em;
+  background-color: var(--color2);
+  bottom: 0em;
+  left: 0.5em;
+  border-radius: 100%;
+  position: absolute;
+  transform: rotate(-45deg);
+}
+.gusa-capy-mouth {
+  width: 3.5em;
+  height: 2em;
+  background-color: var(--color2);
+  position: absolute;
+  bottom: 0em;
+  left: 2.5em;
+  border-radius: 50%;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 0.5em;
+}
+.gusa-capy-lip {
+  width: 0.25em;
+  height: 0.75em;
+  border-radius: 100%;
+  transform: rotate(-45deg);
+  background-color: var(--color);
+}
+.gusa-capy-lip:nth-child(2) {
+  transform: rotate(45deg);
+}
+.gusa-capy-eye {
+  width: 2em;
+  height: 0.5em;
+  background-color: var(--color2);
+  position: absolute;
+  bottom: 3.5em;
+  left: 1.5em;
+  border-radius: 5em;
+  transform: rotate(45deg);
+}
+.gusa-capy-eye:nth-child(4) {
+  transform: rotate(-45deg);
+  left: 5.5em;
+  width: 1.75em;
+}
+.gusa-capy-leg {
+  width: 6em;
+  height: 5em;
+  bottom: 0em;
+  left: 0em;
+  position: absolute;
+  background: linear-gradient(var(--color), 95%, var(--color2));
+  z-index: 2;
+  border-radius: 2em;
+  animation: gusa-capy-movebody 1s linear infinite;
+}
+.gusa-capy-leg2 {
+  width: 1.75em;
+  height: 3em;
+  bottom: 0em;
+  left: 3.25em;
+  position: absolute;
+  background: linear-gradient(var(--color), 80%, var(--color2));
+  z-index: 2;
+  border-radius: 0.75em;
+  box-shadow: inset 0em -0.5em var(--color2);
+  animation: gusa-capy-moveleg 1s linear infinite;
+}
+.gusa-capy-leg2:nth-child(3) {
+  width: 1.25em;
+  left: 0.5em;
+  height: 2em;
+  animation: gusa-capy-moveleg2 1s linear infinite 0.075s;
+}
+
+@keyframes gusa-capy-moveleg {
+  0% { transform: rotate(-45deg) translateX(-5%); }
+  50% { transform: rotate(45deg) translateX(5%); }
+  100% { transform: rotate(-45deg) translateX(-5%); }
+}
+
+@keyframes gusa-capy-moveleg2 {
+  0% { transform: rotate(45deg); }
+  50% { transform: rotate(-45deg); }
+  100% { transform: rotate(45deg); }
+}
+
+@keyframes gusa-capy-movebody {
+  0% { transform: translateX(0%); }
+  50% { transform: translateX(2%); }
+  100% { transform: translateX(0%); }
+}
+
+.gusa-capy-line {
+  width: 50em;
+  height: 0.5em;
+  border-top: 0.5em dashed var(--color2);
+  animation: gusa-capy-moveline 10s linear infinite;
+}
+
+@keyframes gusa-capy-moveline {
+  0% { transform: translateX(0%); opacity: 0%; }
+  5% { opacity: 100%; }
+  95% { opacity: 100%; }
+  100% { opacity: 0%; transform: translateX(-70%); }
+}
+
+/* ------------------------------------------------------------------ whole-page cover while a page opens */
+.gusa-capy-page {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: .2rem;
+  background: rgba(249, 248, 252, .92);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .25s ease;
+}
+/* Fast pages never show it: it fades in only after a short wait. */
+.gusa-capy-page.is-visible { opacity: 1; pointer-events: auto; transition-delay: .18s; }
+.gusa-capy-page.is-dark { background: rgba(18, 24, 33, .9); }
+.gusa-capy-page .gusa-capy-loader { font-size: 17px; }
+.gusa-capy-page-text { margin: -1.2rem 0 0; color: #7a5a3a; font: 600 .9rem/1.4 "Be Vietnam Pro", "Segoe UI", sans-serif; letter-spacing: .02em; }
+.gusa-capy-page.is-dark .gusa-capy-page-text { color: #d9b48a; }
+
+/* ------------------------------------------------------------------ small capybara in place of "Đang tải..." */
+.gusa-capy-inline:not([hidden]) { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 0; text-align: center; }
+.gusa-capy-inline > .gusa-capy-loader { flex: 0 0 auto; margin: -.6em 0 -.9em; font-size: 7px; }
+.gusa-capy-inline.is-tiny > .gusa-capy-loader { font-size: 5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gusa-capy-loader * { animation-duration: 3s !important; }
+}

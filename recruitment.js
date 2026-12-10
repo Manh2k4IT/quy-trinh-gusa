@@ -67,7 +67,7 @@ function createRecruitment({ dataPath, users, getCurrentUser, isManagementUser, 
     const page = `<!doctype html><html lang="vi"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${html(title)}</title><meta name="description" content="${html(description)}" />
 <meta property="og:type" content="website" /><meta property="og:site_name" content="GUSA Việt Nam" /><meta property="og:title" content="${html(title)}" />
-<meta property="og:description" content="${html(description)}" /><meta property="og:url" content="${html(origin + path)}" /><meta property="og:image" content="${html(origin)}/logo1.jpg" />
+<meta property="og:description" content="${html(description)}" /><meta property="og:url" content="${html(origin + path)}" /><meta property="og:image" content="${html(origin)}/logo1.png?v=2" />
 <link rel="icon" href="/app-icons/favicon.png" /><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800&display=swap" rel="stylesheet" />
 <style>
 *{box-sizing:border-box}body{margin:0;color:#243142;font:16px/1.6 "Be Vietnam Pro","Segoe UI",sans-serif;background:#f5f7fb}
@@ -84,7 +84,7 @@ ul{margin:0;padding-left:22px}li{margin:4px 0}li::marker{color:#174b8e}.card p{m
 .list a.job:hover{box-shadow:0 12px 30px rgba(16,24,40,.1)}.job strong{display:block;font-size:18px;margin:6px 0 2px}.salary{color:#067647;font-weight:700}.meta{color:#475467;font-size:14px}
 .apply label{display:grid;gap:4px;margin-bottom:12px;font-weight:600;font-size:15px}.apply input,.apply textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid #d0d5dd;border-radius:10px;font:inherit;font-weight:400}.apply textarea{resize:vertical}.apply input[type=file]{padding:8px;background:#f9fafb}.apply button,.apply-cta{display:inline-block;min-height:48px;padding:12px 22px;border:0;border-radius:12px;color:#fff;background:#27856c;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}.apply button{width:100%}.apply button:disabled{opacity:.6}.hero .apply-cta{margin-top:14px;color:#174b8e;background:#fff}.apply-error{margin:0 0 10px;color:#b42318;font-weight:600}.apply-error:empty{display:none}.apply-done{padding:16px;border-radius:12px;color:#05603a;background:#ecfdf3}.apply-done p{margin:4px 0 0}.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}[hidden]{display:none!important}
 .empty{margin-top:16px;padding:28px;border-radius:16px;background:#fff;text-align:center;color:#7e8997}.foot{margin-top:24px;color:#7e8997;font-size:13px;text-align:center}
-</style></head><body><main class="wrap"><a class="brand" href="/tuyen-dung"><img src="/logo1.jpg" alt="" />GUSA Việt Nam · Tuyển dụng</a>${body}<p class="foot">© GUSA Việt Nam</p></main></body></html>`;
+</style></head><body><main class="wrap"><a class="brand" href="/tuyen-dung"><img src="/logo1.png?v=2" alt="" />GUSA Việt Nam · Tuyển dụng</a>${body}<p class="foot">© GUSA Việt Nam</p></main></body></html>`;
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
     res.end(page);
   }
