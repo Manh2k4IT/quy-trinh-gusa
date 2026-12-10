@@ -881,8 +881,8 @@ if (sidebarScroll) {
       <a class="menu-item" href="report-choice.html" data-feature="reports" data-report-menu hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><rect x="5" y="11" width="3" height="7" rx="0.8"/><rect x="10.5" y="6" width="3" height="12" rx="0.8"/><rect x="16" y="13" width="3" height="5" rx="0.8"/></svg></span><span>Duyệt đề xuất</span></a>
       <a class="menu-item" href="salary.html" data-salary-menu hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span><span>Lương nhân viên</span></a>
     </nav>
-    <p class="menu-label">DÒNG TIỀN</p>
-    <nav class="menu" aria-label="Menu dòng tiền"><a class="menu-item" href="cash-flow.html"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21Z"/><path d="M9.5 8h5M9.5 12h5M9.5 16h3"/></svg></span><span>Phiếu thu chi</span></a><a class="menu-item" href="cash-flow-report.html"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="0.8"/><rect x="12.5" y="8" width="3" height="10" rx="0.8"/><path d="M19.5 18V5"/></svg></span><span>Báo cáo thu/chi</span></a><a class="menu-item" href="cash-flow-daily.html"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M12 13v5M10 14.5h3a1 1 0 0 1 0 2h-2a1 1 0 0 0 0 2h3"/></svg></span><span>Thống kê tiền theo ngày</span></a></nav>
+    <p class="menu-label" data-cashflow-label hidden>DÒNG TIỀN</p>
+    <nav class="menu" aria-label="Menu dòng tiền"><a class="menu-item" href="cash-flow.html" hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21Z"/><path d="M9.5 8h5M9.5 12h5M9.5 16h3"/></svg></span><span>Phiếu thu chi</span></a><a class="menu-item" href="cash-flow-report.html" hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="0.8"/><rect x="12.5" y="8" width="3" height="10" rx="0.8"/><path d="M19.5 18V5"/></svg></span><span>Báo cáo thu/chi</span></a><a class="menu-item" href="cash-flow-daily.html" hidden><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M12 13v5M10 14.5h3a1 1 0 0 1 0 2h-2a1 1 0 0 0 0 2h3"/></svg></span><span>Thống kê tiền theo ngày</span></a></nav>
     <p class="menu-label">CÀI ĐẶT</p>
     <nav class="menu"><a class="menu-item" href="interface-settings.html"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11M18 6h3M3 12h3M10 12h11M3 18h13M20 18h1"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span>Cài đặt</span></a></nav>
     <p class="menu-label" data-admin-menu-label>QUẢN TRỊ</p>
@@ -933,9 +933,9 @@ if (sidebarScroll) {
           element.textContent = user.name || user.email || 'Tài khoản Google';
         });
         document.querySelectorAll('[data-user-role], [data-profile-role]').forEach((element) => {
-          element.textContent = user.role === 'admin' ? 'Quản trị viên' : user.role === 'ceo' ? 'CEO' : user.role === 'accountant' ? 'Kế toán trưởng' : user.role === 'bookkeeper' ? 'Kế toán' : user.role === 'warehouse' ? 'Vận hành kho' : user.role === 'manager' ? 'Quản lý cấp 1' : user.role === 'production' ? 'Sản xuất' : user.role === 'hr' ? 'Hành chính nhân sự' : 'Nhân viên';
+          element.textContent = user.role === 'admin' ? 'Quản trị viên' : user.role === 'ceo' ? 'CEO' : user.role === 'accountant' ? 'Kế toán trưởng' : user.role === 'bookkeeper' ? 'Kế toán' : user.role === 'warehouse' ? 'Vận hành kho' : user.role === 'manager' ? 'Quản lý cấp 1' : user.role === 'production' ? 'Sản xuất' : user.role === 'sale' ? 'Sale' : user.role === 'hr' ? 'Hành chính nhân sự' : 'Nhân viên';
         });
-        const roleChipLabel = user.role === 'ceo' ? 'CEO' : user.role === 'admin' ? 'Quản trị' : user.role === 'accountant' ? 'Kế toán trưởng' : user.role === 'bookkeeper' ? 'Kế toán' : user.role === 'warehouse' ? 'Vận hành kho' : user.role === 'manager' ? 'Quản lý cấp 1' : user.role === 'production' ? 'Sản xuất' : user.role === 'hr' ? 'Hành chính nhân sự' : 'Nhân viên';
+        const roleChipLabel = user.role === 'ceo' ? 'CEO' : user.role === 'admin' ? 'Quản trị' : user.role === 'accountant' ? 'Kế toán trưởng' : user.role === 'bookkeeper' ? 'Kế toán' : user.role === 'warehouse' ? 'Vận hành kho' : user.role === 'manager' ? 'Quản lý cấp 1' : user.role === 'production' ? 'Sản xuất' : user.role === 'sale' ? 'Sale' : user.role === 'hr' ? 'Hành chính nhân sự' : 'Nhân viên';
         document.querySelectorAll('.role-chip').forEach((button) => {
           const originalRole = button.dataset.role || button.textContent.trim();
           button.dataset.role = originalRole;
@@ -982,6 +982,9 @@ if (sidebarScroll) {
       sidebarScroll.querySelector('[data-admin-menu-label]').hidden = !isAdmin;
       sidebarScroll.querySelector('[data-report-menu]').hidden = !(isAdmin || isAccountant);
       sidebarScroll.querySelector('[data-salary-menu]').hidden = !isAdmin;
+      // Dòng tiền: chỉ Admin/CEO, Kế toán trưởng, Kế toán và Sale.
+      const canUseCashFlow = ['admin', 'ceo', 'accountant', 'bookkeeper', 'sale'].includes(user?.role);
+      sidebarScroll.querySelectorAll('[data-cashflow-label], [aria-label="Menu dòng tiền"] .menu-item').forEach((element) => { element.hidden = !canUseCashFlow; });
       document.querySelectorAll('[data-report-access]').forEach((card) => {
         // HCNS sees every report except the payment and accounting-team ones.
         card.hidden = ['payment', 'accounting-team'].includes(card.dataset.reportAccess) ? !((isAdmin && user?.role !== 'hr') || isAccountant) : !isAdmin;

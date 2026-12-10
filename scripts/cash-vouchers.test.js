@@ -8,7 +8,7 @@ const { createCashVouchers } = require('../cash-vouchers');
 test('cash vouchers: receipts are validated, numbered per month and listed by owner', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'gusa-cash-'));
   const admin = { id: 'admin', name: 'Admin', role: 'admin', status: 'active' };
-  const staff = { id: 'staff', name: 'Bình', role: 'employee', status: 'active' };
+  const staff = { id: 'staff', name: 'Bình', role: 'sale', status: 'active' };
   let viewer = null;
   let response;
   const vouchers = createCashVouchers({
@@ -82,6 +82,15 @@ test('cash vouchers: receipts are validated, numbered per month and listed by ow
     viewer = { id: 'hr', name: 'HCNS', role: 'hr', status: 'active' };
     await remove(target);
     assert.equal(response.status, 403);
+    for (const role of ['employee', 'hr', 'warehouse']) {
+      viewer = { id: role, name: role, role, status: 'active' };
+      await call('GET');
+      assert.equal(response.status, 403, role);
+    }
+    viewer = { id: 'kt', name: 'Kế toán', role: 'bookkeeper', status: 'active' };
+    await call('GET');
+    assert.equal(response.status, 200);
+    assert.ok(response.body.vouchers.length >= 1);
     viewer = admin;
     await call('GET');
     assert.equal(response.body.canDelete, true);

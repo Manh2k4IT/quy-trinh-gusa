@@ -724,7 +724,7 @@ async function updateUserRole(req, res, userId) {
   }
   const user = users.get(userId);
   if (!user) return send(res, 404, "Không tìm thấy tài khoản");
-  if (!["employee", "accountant", "bookkeeper", "warehouse", "manager", "production", "hr", "ceo", "admin"].includes(payload.role)) return send(res, 400, "Vai trò không hợp lệ");
+  if (!["employee", "accountant", "bookkeeper", "warehouse", "manager", "production", "sale", "hr", "ceo", "admin"].includes(payload.role)) return send(res, 400, "Vai trò không hợp lệ");
   if (user.id === currentUser.id || normalizeEmail(user.email) === fixedAdminEmail) {
     return send(res, 400, "Không thể đổi vai trò của tài khoản này.");
   }
@@ -785,7 +785,7 @@ async function inviteUser(req, res) {
     name: email.split("@")[0],
     email,
     picture: "",
-    role: ["accountant", "bookkeeper", "warehouse", "manager", "production", "hr", "admin", "ceo"].includes(payload.role) ? payload.role : "employee",
+    role: ["accountant", "bookkeeper", "warehouse", "manager", "production", "sale", "hr", "admin", "ceo"].includes(payload.role) ? payload.role : "employee",
     status: "active",
     invited: true,
     updatedAt: new Date().toISOString(),
@@ -3197,6 +3197,7 @@ const server = http.createServer(async (req, res) => {
       if (!allowLocalDevAccess && (!currentUser || currentUser.status !== "active")) return redirect(res, "/");
     }
     if (req.method === "GET" && hiddenFeatureForPage(req.url) && !isManagementUser(getCurrentUser(req))) return redirect(res, "/organization-chart.html");
+    if (["/cash-flow.html", "/cash-flow-report.html", "/cash-flow-daily.html"].includes(req.url.split("?")[0]) && !allowLocalDevAccess && !cashVouchers.cashFlowRoles.includes(getCurrentUser(req)?.role)) return redirect(res, getCurrentUser(req) ? "/organization-chart.html" : "/");
     if (req.url.split("?")[0] === "/salary.html" && !isManagementUser(getCurrentUser(req))) return redirect(res, getCurrentUser(req) ? "/organization-chart.html" : "/");
     serveStatic(req, res);
   } catch (error) {

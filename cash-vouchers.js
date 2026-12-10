@@ -99,6 +99,11 @@ const paymentTargetAccounts = [
 const kinds = { thu: "PT", chi: "PC" };
 const text = (value, max) => String(value ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
 
+// Dòng tiền chỉ dành cho Admin/CEO, Kế toán trưởng, Kế toán và Sale.
+const cashFlowRoles = ["admin", "ceo", "accountant", "bookkeeper", "sale"];
+const canUseCashFlow = (user) => cashFlowRoles.includes(user?.role);
+const canSeeAllVouchers = (user) => ["admin", "ceo", "accountant", "bookkeeper"].includes(user?.role);
+
 function createCashVouchers({ dataPath, getCurrentUser, isManagementUser, sendJson, send, now = () => Date.now() }) {
   const vouchersPath = dataPath("cash-vouchers.json");
   const readVouchers = () => {
@@ -182,6 +187,7 @@ function createCashVouchers({ dataPath, getCurrentUser, isManagementUser, sendJs
     if (pathname !== "/api/cash-vouchers" && !deleteId) return false;
     const user = getCurrentUser(req);
     if (!user || user.status !== "active") return send(res, 403, "Forbidden"), true;
+    if (!canUseCashFlow(user)) return send(res, 403, "Bạn không có quyền dùng mục Dòng tiền."), true;
     try {
       if (deleteId) {
         if (req.method !== "DELETE") return send(res, 405, "Method Not Allowed"), true;
@@ -193,7 +199,7 @@ function createCashVouchers({ dataPath, getCurrentUser, isManagementUser, sendJs
       }
       if (req.method === "GET") {
         const all = readVouchers();
-        const vouchers = isManagementUser(user) ? all : all.filter((item) => item.createdById === userKey(user));
+        const vouchers = canSeeAllVouchers(user) ? all : all.filter((item) => item.createdById === userKey(user));
         return sendJson(res, 200, { vouchers, canDelete: canDelete(user), paymentMethods, sourceAccounts, receiptSourceAccounts, targetAccounts, paymentTargetAccounts, companyBankAccounts }), true;
       }
       if (req.method === "POST") {
@@ -210,7 +216,7 @@ function createCashVouchers({ dataPath, getCurrentUser, isManagementUser, sendJs
     }
   }
 
-  return { handle, paymentMethods, sourceAccounts, receiptSourceAccounts, targetAccounts, paymentTargetAccounts, companyBankAccounts };
+  return { handle, cashFlowRoles, paymentMethods, sourceAccounts, receiptSourceAccounts, targetAccounts, paymentTargetAccounts, companyBankAccounts };
 }
 
 module.exports = { createCashVouchers };

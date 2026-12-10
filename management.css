@@ -5569,3 +5569,202 @@ body[data-theme="dark"] .profile-content .member-card-edit {
 .presentation-box-face img { width: 100%; height: 100%; object-fit: cover; }
 .presentation-box-face-more { color: #fff; background: rgba(0, 0, 0, 0.35); font-size: 0.62rem; }
 .presentation-tech-specialist.has-box-faces, .presentation-internal-groups > div.has-box-faces { gap: 0.45rem; }
+
+/* ===== Sơ đồ tổ chức – giao diện chuyên nghiệp (thẻ trắng, dải màu nhấn, đường nối xám mảnh) ===== */
+.chart-presentation-board {
+  --org-line: #c4cbd6;
+  --org-ink: #1f2937;
+  --org-muted: #667085;
+  --org-card: #ffffff;
+  --org-border: #e4e7ec;
+  --org-soft: #f7f8fa;
+  --org-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 6px 16px -8px rgba(16, 24, 40, 0.14);
+  --org-shadow-hover: 0 2px 4px rgba(16, 24, 40, 0.06), 0 16px 28px -12px rgba(16, 24, 40, 0.22);
+  color: var(--org-ink);
+  background-color: #f8fafc;
+  background-image: radial-gradient(#dfe3ea 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Đường nối */
+.chart-presentation-board .presentation-leader-deputy::before,
+.chart-presentation-board .presentation-internal-control::before,
+.chart-presentation-board .presentation-internal-groups::before,
+.chart-presentation-board .presentation-internal-groups::after,
+.chart-presentation-board .presentation-departments::before,
+.chart-presentation-board .presentation-departments::after,
+.chart-presentation-board .presentation-department::before,
+.chart-presentation-board .presentation-tech-specialist::after {
+  background: var(--org-line);
+}
+
+/* Lãnh đạo và các ô cấp trên */
+.chart-presentation-board .presentation-leader,
+.chart-presentation-board .presentation-internal-control,
+.chart-presentation-board .presentation-internal-groups > div,
+.chart-presentation-board .presentation-tech-specialist {
+  border-radius: 12px;
+  letter-spacing: 0.01em;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.chart-presentation-board .presentation-leader-primary {
+  color: #fff;
+  border: 0;
+  background: linear-gradient(135deg, #2c5a41 0%, #1c3b2b 100%);
+  box-shadow: 0 10px 24px -12px rgba(18, 48, 32, 0.7);
+}
+
+.chart-presentation-board .presentation-leader-deputy {
+  color: var(--org-ink);
+  border: 1px solid var(--org-border);
+  background: var(--org-card);
+  box-shadow: inset 4px 0 0 #249c4f, var(--org-shadow);
+}
+
+.chart-presentation-board .presentation-leader-deputy .presentation-leader-avatar { border-color: var(--org-border); }
+
+.chart-presentation-board .presentation-internal-control,
+.chart-presentation-board .presentation-internal-groups > div {
+  color: var(--org-ink);
+  border: 1px solid var(--org-border);
+  background: var(--org-card);
+  box-shadow: inset 4px 0 0 #c9a24a, var(--org-shadow);
+}
+
+.chart-presentation-board .presentation-internal-groups > div { color: #475467; }
+
+.chart-presentation-board .presentation-tech-specialist {
+  color: #3b2f7a;
+  border: 1px solid var(--org-border);
+  background: var(--org-card);
+  box-shadow: inset 4px 0 0 #7c6bd6, var(--org-shadow);
+}
+
+.chart-presentation-board .presentation-clickable:hover,
+.chart-presentation-board .presentation-clickable:focus-visible,
+.chart-presentation-board .presentation-internal-groups > div:hover,
+.chart-presentation-board .presentation-internal-groups > div:focus-visible {
+  filter: none;
+  outline: none;
+  transform: translateY(-2px);
+}
+
+.chart-presentation-board .presentation-leader-primary:hover,
+.chart-presentation-board .presentation-leader-primary:focus-visible { box-shadow: 0 16px 30px -12px rgba(18, 48, 32, 0.75); }
+.chart-presentation-board .presentation-leader-deputy:hover,
+.chart-presentation-board .presentation-leader-deputy:focus-visible { box-shadow: inset 4px 0 0 #249c4f, var(--org-shadow-hover); }
+.chart-presentation-board .presentation-internal-control:hover,
+.chart-presentation-board .presentation-internal-control:focus-visible,
+.chart-presentation-board .presentation-internal-groups > div:hover,
+.chart-presentation-board .presentation-internal-groups > div:focus-visible { box-shadow: inset 4px 0 0 #c9a24a, var(--org-shadow-hover); }
+.chart-presentation-board .presentation-tech-specialist:hover,
+.chart-presentation-board .presentation-tech-specialist:focus-visible { box-shadow: inset 4px 0 0 #7c6bd6, var(--org-shadow-hover); }
+
+/* Thẻ phòng ban */
+.chart-presentation-board .presentation-department {
+  border: 1px solid var(--org-border);
+  border-top: 3px solid var(--presentation-tone);
+  border-radius: 14px;
+  background: var(--org-card);
+  box-shadow: var(--org-shadow);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.chart-presentation-board .presentation-department:hover,
+.chart-presentation-board .presentation-department:focus-visible {
+  filter: none;
+  outline: none;
+  transform: translateY(-3px);
+  box-shadow: var(--org-shadow-hover);
+}
+
+.chart-presentation-board .presentation-department:focus-visible { outline: 2px solid var(--presentation-tone); outline-offset: 3px; }
+
+.chart-presentation-board .presentation-department header {
+  gap: 0.4rem;
+  min-height: 118px;
+  padding: 0.85rem 0.5rem 0.75rem;
+  border-radius: 12px 12px 0 0;
+  color: var(--org-ink);
+  background: var(--org-card);
+}
+
+.chart-presentation-board .presentation-department header strong {
+  color: var(--org-ink);
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+}
+
+.chart-presentation-board .presentation-department-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  color: var(--presentation-tone);
+  background: color-mix(in srgb, var(--presentation-tone) 14%, #fff);
+}
+
+.chart-presentation-board .presentation-people { gap: 0.4rem; }
+
+.chart-presentation-board .presentation-face {
+  color: var(--presentation-tone);
+  background: color-mix(in srgb, var(--presentation-tone) 14%, #fff);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+}
+
+.chart-presentation-board .presentation-face-more { color: #344054; background: #eaecf0; }
+
+.chart-presentation-board .presentation-people-count {
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  color: #475467;
+  background: #f2f4f7;
+  font-size: 0.62rem;
+  opacity: 1;
+}
+
+.chart-presentation-board .presentation-groups {
+  gap: 0.5rem;
+  padding: 0.25rem 0.6rem 0.7rem;
+  border-top: 1px solid #f0f2f5;
+  padding-top: 0.7rem;
+}
+
+.chart-presentation-board .presentation-group {
+  gap: 0.32rem;
+  padding: 0.6rem 0.65rem;
+  border: 1px solid #eef0f3;
+  border-radius: 10px;
+  color: var(--org-muted);
+  background: var(--org-soft);
+}
+
+.chart-presentation-board .presentation-group strong {
+  color: var(--org-ink);
+  font-size: 0.66rem;
+  letter-spacing: 0.02em;
+}
+
+.chart-presentation-board .presentation-group span { color: var(--org-muted); }
+
+/* Chế độ tối */
+body[data-theme="dark"] .chart-presentation-board {
+  --org-line: #3a4452;
+  --org-ink: #e6e9ef;
+  --org-muted: #a3acb9;
+  --org-card: #1b222c;
+  --org-border: #2a3340;
+  --org-soft: #222a35;
+  --org-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 18px -10px rgba(0, 0, 0, 0.6);
+  --org-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 16px 28px -12px rgba(0, 0, 0, 0.7);
+  background-color: #121820;
+  background-image: radial-gradient(#252d38 1px, transparent 1px);
+}
+body[data-theme="dark"] .chart-presentation-board .presentation-tech-specialist { color: #d6cffb; border-color: var(--org-border); background: var(--org-card); }
+body[data-theme="dark"] .chart-presentation-board .presentation-internal-groups > div { color: var(--org-muted); }
+body[data-theme="dark"] .chart-presentation-board .presentation-department-icon,
+body[data-theme="dark"] .chart-presentation-board .presentation-face { background: color-mix(in srgb, var(--presentation-tone) 22%, #1b222c); }
+body[data-theme="dark"] .chart-presentation-board .presentation-people-count,
+body[data-theme="dark"] .chart-presentation-board .presentation-face-more { color: #c8ced8; background: #2a3340; }
+body[data-theme="dark"] .chart-presentation-board .presentation-groups { border-top-color: var(--org-border); }
+body[data-theme="dark"] .chart-presentation-board .presentation-group { border-color: var(--org-border); }
