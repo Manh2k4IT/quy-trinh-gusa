@@ -184,16 +184,16 @@ Used by capybara-loader.js for the whole-page cover while a page opens and in pl
   place-items: center;
   align-content: center;
   gap: .2rem;
-  background: rgba(249, 248, 252, .92);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(249, 248, 252, .32);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
   opacity: 0;
   pointer-events: none;
   transition: opacity .25s ease;
 }
 /* Fast pages never show it: it fades in only after a short wait. */
 .gusa-capy-page.is-visible { opacity: 1; pointer-events: auto; transition-delay: .18s; }
-.gusa-capy-page.is-dark { background: rgba(18, 24, 33, .9); }
+.gusa-capy-page.is-dark { background: rgba(18, 24, 33, .38); }
 .gusa-capy-page .gusa-capy-loader { font-size: 17px; }
 .gusa-capy-page-text { margin: -1.2rem 0 0; color: #7a5a3a; font: 600 .9rem/1.4 "Be Vietnam Pro", "Segoe UI", sans-serif; letter-spacing: .02em; }
 .gusa-capy-page.is-dark .gusa-capy-page-text { color: #d9b48a; }

@@ -988,6 +988,26 @@ function renderPresentationChart() {
   makePresentationLink(internal, "KIỂM SOÁT NỘI BỘ");
   makePresentationLink(techSpecialist, "CHUYÊN VIÊN HỆ THỐNG CÔNG NGHỆ");
   internalGroups.querySelectorAll(":scope > div").forEach((group) => makePresentationLink(group, group.textContent.split(String.fromCharCode(10)).join(" ")));
+  // Avatar của người được gán đúng vào ô (không tính cấp dưới), tối đa 3 ảnh.
+  const addBoxFaces = (element, name) => {
+    const node = nodes.find((item) => normalizeSearchText(item.name) === normalizeSearchText(name));
+    const people = (node && memberSummary[node.id]?.people) || [];
+    if (!people.length) return;
+    const faces = document.createElement("span");
+    faces.className = "presentation-box-faces";
+    people.slice(0, 3).forEach((person) => faces.append(presentationFace(person, "presentation-box-face")));
+    if (people.length > 3) {
+      const more = document.createElement("span");
+      more.className = "presentation-box-face presentation-box-face-more";
+      more.textContent = `+${people.length - 3}`;
+      faces.append(more);
+    }
+    element.classList.add("has-box-faces");
+    element.prepend(faces);
+  };
+  addBoxFaces(techSpecialist, "CHUYÊN VIÊN HỆ THỐNG CÔNG NGHỆ");
+  addBoxFaces(internal, "KIỂM SOÁT NỘI BỘ");
+  internalGroups.querySelectorAll(":scope > div").forEach((group) => addBoxFaces(group, group.textContent.split(String.fromCharCode(10)).join(" ")));
   top.append(leaders);
   chartTree.append(top);
   const departments = document.createElement("div");
