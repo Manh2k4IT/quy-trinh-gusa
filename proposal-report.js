@@ -686,10 +686,6 @@ async function load(showFeedback = false) {
       [...list.querySelectorAll('[data-proposal-id]')]
         .find((item) => item.dataset.proposalId === displayedProposalId)
         ?.scrollIntoView({ block: 'center' });
-      // The linked proposal is shown among the whole day's list and briefly highlighted.
-      const linkedCard = [...list.querySelectorAll('[data-proposal-id]')].find((item) => item.dataset.proposalId === displayedProposalId);
-      linkedCard?.classList.add('is-linked');
-      setTimeout(() => linkedCard?.classList.remove('is-linked'), 4000);
     }
     window.GusaReportNotifications?.markSeen(result.reportNotificationSnapshot);
     await showProposalNotification(newProposals);
