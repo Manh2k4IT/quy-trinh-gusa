@@ -5795,3 +5795,12 @@ body[data-theme="dark"] .chart-daily-quote b { color: #7fc79b; }
 .chart-presentation-board .presentation-department-icon { color: color-mix(in srgb, var(--presentation-tone) 82%, #000); background: color-mix(in srgb, var(--presentation-tone) 24%, #fff); }
 .chart-presentation-board .presentation-department-icon svg { width: 20px; height: 20px; stroke-width: 2.3; }
 body[data-theme="dark"] .chart-presentation-board .presentation-department-icon { color: color-mix(in srgb, var(--presentation-tone) 70%, #fff); background: color-mix(in srgb, var(--presentation-tone) 30%, #1b222c); }
+
+/* Ô ngày + câu sứ mệnh trên mobile: chiếm hết bề ngang, màn hẹp thì xếp ngày ở trên, câu ở dưới */
+@media (max-width: 900px) { .chart-daily { max-width: none; width: 100%; margin-left: 0; } }
+@media (max-width: 600px) {
+  .chart-daily { flex-direction: column; align-items: stretch; gap: .55rem; padding: .75rem .9rem; }
+  .chart-daily-date { padding: 0 0 .55rem; border-right: 0; border-bottom: 1px solid #e4e7ec; }
+  .chart-daily-quote { min-height: calc(1.45em * 4); }
+  body[data-theme="dark"] .chart-daily-date { border-bottom-color: #2a3340; }
+}
