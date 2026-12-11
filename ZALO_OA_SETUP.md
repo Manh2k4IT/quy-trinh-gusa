@@ -27,6 +27,7 @@ Set these variables in the server's secret/environment configuration:
 | `ZALO_APPROVED_GROUP_ID` | Optional GMF group that receives final-approved proposals (message and document images); nothing is sent when empty |
 | `ZALO_PRODUCTION_GROUP_ID` | Optional dedicated GMF group for production workflow notifications; nothing is sent when empty |
 | `ZALO_CEO_GROUP_ID` | Optional GMF group that receives personnel proposals HCNS forwards to the CEO (message and document images); nothing is sent when empty |
+| `ZALO_PLAN_GROUP_ID` | Optional GMF group that receives weekly work plans once submitted (message and document image); nothing is sent when empty |
 | `ZALO_USER_ID_MAP` | JSON object mapping Gusa user IDs to Zalo OA user IDs |
 
 Example mapping shape only (replace with actual IDs in the deployment secret manager):

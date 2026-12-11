@@ -1180,6 +1180,25 @@ function submitPlanIfReady(proposal) {
 function announceSubmittedPlan(proposal) {
   publishProposalEvent(proposal);
   sendProposalCreatedPush(proposal).catch((error) => console.error("Plan-submitted push failed:", error.code || "unknown"));
+  sendZaloPlanToGroup(proposal).catch(() => {});
+}
+
+// Posts a submitted weekly work plan, with its document image, to the ZALO_PLAN_GROUP_ID group.
+async function sendZaloPlanToGroup(proposal) {
+  const plan = proposal.plan || {};
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(proposal.date || "") ? proposal.date.split("-").reverse().join("/") : proposal.date || "";
+  const text = [
+    `Kế hoạch làm việc theo tuần mới từ ${proposal.userName || "nhân viên"}${proposal.subject ? `: ${proposal.subject}` : ""}.`,
+    date && `Ngày: ${date}${plan.timeFrom && plan.timeTo ? ` (${plan.timeFrom} - ${plan.timeTo})` : ""}`,
+    plan.location && `Địa điểm: ${plan.location}`,
+    Array.isArray(plan.members) && plan.members.length && `Nhân sự tham gia: ${plan.members.length} người`,
+    `Xem trên Gusa: ${getProposalReviewUrl(proposal)}`,
+  ].filter(Boolean).join("\n");
+  try {
+    if (await zaloClient.sendGroupMessage(text, { kind: "plan" })) await sendZaloProposalImages(proposal, { kind: "plan" });
+  } catch (error) {
+    console.error("Zalo weekly-plan group notification failed:", error.message);
+  }
 }
 
 function submitExpiredPlans() {
