@@ -24,6 +24,8 @@ const requestedProposalId = proposalUrl.get('proposalId') || '';
 let displayedProposalId = requestedProposalId;
 // A proposal opened from a notification link is focused once (tab + scroll), not on every 3-second refresh.
 let linkedProposalFocused = false;
+// The list refreshes every 3 seconds; it is only rebuilt when the data changed, so buttons and images do not flash.
+let lastLoadedSnapshot = '';
 const isPaymentReport = proposalUrl.get('type') === 'payment';
 // Leave and working-time proposals of the accounting staff, reviewed by the chief accountant.
 const isAccountingTeamReport = proposalUrl.get('type') === 'accounting-team';
@@ -77,7 +79,8 @@ const dateGroup = document.createElement('div');
 dateGroup.className = 'report-date-group';
 dateGroup.append(dayFilter, todayButton, allDaysButton);
 document.querySelector('.report-toolbar')?.insertBefore(dateGroup, filter);
-dayFilter.value = requestedProposalId ? '' : vietnamDateKey(new Date());
+// Always open on today; a proposal opened from a notification switches to its own day once it loads.
+dayFilter.value = vietnamDateKey(new Date());
 const updateAllDaysButton = () => {
   const isSelected = !dayFilter.value;
   allDaysButton.classList.toggle('is-active', isSelected);
@@ -663,13 +666,22 @@ async function load(showFeedback = false) {
           button.setAttribute('aria-selected', String(selected));
         });
       }
+      if (!linkedProposalFocused && linkedProposal) {
+        dayFilter.value = proposalDayKey(linkedProposal) || vietnamDateKey(new Date());
+        updateAllDaysButton();
+      }
       paymentFlowTabs.hidden = !isPaymentReport || viewerRole !== 'accountant';
     const knownIds = new Set(proposals.map((proposal) => proposal.id));
     const newProposals = notificationInitialized ? nextProposals.filter((proposal) => !knownIds.has(proposal.id)) : [];
+    const snapshot = JSON.stringify([canReview, viewerRole, nextProposals]);
+    const changed = snapshot !== lastLoadedSnapshot || showFeedback;
+    lastLoadedSnapshot = snapshot;
     proposals = nextProposals;
     notificationInitialized = true;
-    renderSummary();
-    render();
+    if (changed) {
+      renderSummary();
+      render();
+    }
     if (!linkedProposalFocused && displayedProposalId && linkedProposal) {
       linkedProposalFocused = true;
       [...list.querySelectorAll('[data-proposal-id]')]
