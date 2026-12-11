@@ -247,7 +247,10 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
     return next;
   }
   const systemTemplates = (source, month) => getTemplates().filter((template) => template.source === source && template.sourceMonth === month);
-  const reportsOfTemplates = (ids) => { const wanted = new Set(ids); return getReports().filter((report) => wanted.has(report.templateId)); };
+  const reportsOfTemplates = (ids) => {
+    const wanted = typeof ids === "function" ? ids : ((set) => (id) => set.has(id))(new Set(ids));
+    return getReports().filter((report) => wanted(report.templateId));
+  };
 
   // ---- Reports ----
   const publicReport = (report) => report && ({

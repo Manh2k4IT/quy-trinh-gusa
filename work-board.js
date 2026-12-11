@@ -69,7 +69,7 @@
       return `<td class="${level(rate)}" title="${escape(title)}: ${fmt(result)} / ${fmt(target)}${rate === null ? '' : ` (${rate.toLocaleString('vi-VN')}%)`}"><div class="wb-cell"><b>${compact(result)}</b><i>/ ${compact(target)}</i></div><span class="wb-mini ${level(rate)}"><i style="width:${Math.min(100, rate || 0)}%"></i></span></td>`;
     };
     return `<section class="wb-track">
-      <header><h2>📊 Theo dõi mục tiêu · ${monthLabel(month)}</h2><small>Kết quả lấy từ Báo cáo tuần MVGSM · đạt / mục tiêu</small></header>
+      <header><h2>📊 Theo dõi mục tiêu · ${monthLabel(month)}</h2><small>Kết quả theo Bảng MVGSM · đạt / mục tiêu</small></header>
       <div class="wb-track-wrap"><table class="wb-track-table">
         <thead><tr><th class="is-goal">Mục tiêu</th>${data.weeks.map((week) => `<th title="${escape(week.label)}">${escape(week.label.split(' (')[0])}<small>${escape((week.label.match(/\((.*)\)/) || [])[1] || '')}</small></th>`).join('')}<th class="is-month">Cả tháng</th><th class="is-rate">TLHT</th></tr></thead>
         <tbody>${data.assigned.map((goal) => {

@@ -1,4 +1,4 @@
-// Bảng MVGSM tổng: xem / chỉnh khung mục tiêu tháng; kết quả tuần lấy từ Báo cáo tuần MVGSM của người phụ trách.
+// Bảng MVGSM tổng: xem / chỉnh khung mục tiêu tháng; quản lý nhập kết quả tuần trên bảng.
 (() => {
   const root = document.querySelector('[data-mvgsm]');
   if (!root) return;
@@ -150,7 +150,7 @@
   function emptyState() {
     const previous = [...data.months].reverse().find((month) => month < data.month);
     return `<div class="mv-empty"><span aria-hidden="true">🗂️</span><b>Chưa có Bảng MVGSM ${monthLabel(data.month)}</b>
-      ${data.canEdit ? `<small>Tạo khung mục tiêu cho tháng này. Người phụ trách sẽ tự nhận báo cáo tuần để nhập kết quả.</small>
+      ${data.canEdit ? `<small>Tạo khung mục tiêu cho tháng này. Việc giao cho người phụ trách sẽ hiện ở Bảng công việc của họ.</small>
         <div class="mv-empty-actions"><button type="button" class="mv-btn is-primary" data-create>＋ Tạo bảng trống</button>${previous ? `<button type="button" class="mv-btn is-soft" data-copy="${previous}">⧉ Sao chép khung ${monthLabel(previous)}</button>` : ''}</div>`
         : '<small>Quản lý chưa lập bảng mục tiêu cho tháng này.</small>'}</div>`;
   }
@@ -289,7 +289,7 @@
       render();
     });
     root.querySelector('[data-delete-board]')?.addEventListener('click', async () => {
-      if (!confirm(`Xóa Bảng MVGSM ${monthLabel(data.month)}? Báo cáo tuần MVGSM của tháng này cũng ngừng giao cho nhân viên (báo cáo đã nộp vẫn được giữ).`)) return;
+      if (!confirm(`Xóa Bảng MVGSM ${monthLabel(data.month)}? Việc giao trên Bảng công việc của nhân viên cho tháng này cũng mất.`)) return;
       await request(`/api/mvgsm?month=${data.month}`, { method: 'DELETE' }).catch((error) => alert(error.message));
       draft = null;
       load(data.month);
@@ -345,7 +345,7 @@
 
   async function save() {
     const missingOwner = draft.sections.some((section) => section.goals.some((goal) => goal.actions.length && !goal.actions.some((action) => action.ownerId)));
-    if (missingOwner && !confirm('Có mục tiêu chưa chọn Người phụ trách nên sẽ không ai nhận báo cáo tuần để nhập kết quả. Vẫn lưu?')) return;
+    if (missingOwner && !confirm('Có mục tiêu chưa chọn Người phụ trách nên sẽ không giao cho ai trên Bảng công việc. Vẫn lưu?')) return;
     saving = true;
     render();
     try {

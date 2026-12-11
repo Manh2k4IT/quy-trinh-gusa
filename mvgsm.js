@@ -1,6 +1,6 @@
 // Bảng MVGSM tổng: quản lý điền khung mục tiêu theo tháng (mục tiêu, chiến lược, hành động, người phụ trách,
-// mục tiêu tháng và từng tuần). Khi lưu, mỗi người phụ trách nhận một "Báo cáo tuần MVGSM" để tự nhập kết quả;
-// kết quả họ nộp được cộng ngược về bảng theo từng tuần.
+// mục tiêu tháng và từng tuần). Bảng không tự tạo báo cáo tuần cho nhân viên nữa: quản lý nhập kết quả trên bảng,
+// nhân viên theo dõi việc của mình ở Bảng công việc. Báo cáo tuần MVGSM đã nộp trước đây vẫn được cộng vào kết quả.
 // Chỉ Admin, CEO và Quản lý cấp 1 được xem và chỉnh sửa (nhân viên xem việc của mình ở Bảng công việc).
 const crypto = require("crypto");
 const fs = require("fs");
@@ -83,6 +83,11 @@ function createMvgsm({ dataPath, users, getUserKey, getCurrentUser, isManagement
     fs.renameSync(`${boardsPath}.tmp`, boardsPath);
   };
   const canEdit = (user) => isManagementUser(user);
+  try {
+    for (const month of new Set(Object.keys(readBoards()).map((key) => key.slice(0, 7)))) syncTemplates(month);
+  } catch (error) {
+    console.error("MVGSM: không gỡ được mẫu báo cáo tuần cũ", error);
+  }
   const people = () => [...users.values()].filter((user) => user.status === "active").map((user) => ({ id: getUserKey(user), name: user.name || user.email, picture: user.picture || "" })).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   const monthLabel = (month) => `Tháng ${Number(month.slice(5))}/${month.slice(0, 4)}`;
   // Mỗi tháng có trang "Tổng" (khóa = tháng) và các trang riêng theo phòng ban (khóa = tháng@id), như các sheet.
@@ -100,38 +105,19 @@ function createMvgsm({ dataPath, users, getUserKey, getCurrentUser, isManagement
   };
   const firstLine = (value) => String(value || "").split("\n")[0];
 
-  // Mỗi người phụ trách: một mẫu Báo cáo tuần MVGSM, mỗi mục tiêu họ phụ trách là một ô nhập số.
-  function syncTemplates(month, board) {
-    const weeks = monthWeeks(month);
-    const byOwner = new Map();
-    for (const section of board?.sections || []) {
-      for (const goal of section.goals) {
-        const owners = [...new Set(goal.actions.map((action) => action.ownerId).filter(Boolean))];
-        for (const ownerId of owners) {
-          const actions = goal.actions.filter((action) => action.ownerId === ownerId).map((action) => action.action || action.strategy).filter(Boolean);
-          const hint = [`Kết quả của riêng tuần này${goal.target !== null ? ` · mục tiêu tháng ${goal.target.toLocaleString("vi-VN")}` : ""}`, ...actions].join(" · ").slice(0, 200);
-          const item = { id: goal.id, label: `${section.name}: ${goal.code ? `${goal.code}. ` : ""}${firstLine(goal.name) || "Mục tiêu"}`.slice(0, 200), type: "number", required: true, extras: [{ type: "text", required: false }], hint };
-          byOwner.set(ownerId, [...(byOwner.get(ownerId) || []), item]);
-        }
-      }
-    }
-    const list = [...byOwner].map(([ownerId, items]) => ({
-      id: `mvgsm-${month}-${crypto.createHash("sha1").update(ownerId).digest("hex").slice(0, 10)}`,
-      name: `MVGSM · ${monthLabel(month)}`,
-      targets: { departmentIds: [], positionIds: [], userIds: [ownerId] },
-      schedule: { frequency: "weekly", weekday: 7, startDate: weeks[0].startDate, endDate: weeks[weeks.length - 1].to },
-      items,
-    }));
-    workReports.syncSystemTemplates(source, month, list);
+  // Báo cáo tuần MVGSM không còn tự giao cho nhân viên: gỡ mẫu cũ của tháng (báo cáo đã nộp vẫn giữ).
+  function syncTemplates(month) {
+    if (workReports.systemTemplates(source, month).length) workReports.syncSystemTemplates(source, month, []);
   }
 
   // Kết quả từng tuần của mỗi mục tiêu: cộng số người phụ trách đã nộp trong các báo cáo tuần thuộc tuần đó.
   function resultsFor(month) {
     const weeks = monthWeeks(month);
     const weekOf = new Map(weeks.flatMap((week, index) => week.periodKeys.map((key) => [key, index])));
-    const templates = workReports.systemTemplates(source, month);
+    // Báo cáo của các mẫu MVGSM cũ của tháng (mẫu đã gỡ nhưng báo cáo vẫn còn).
+    const reports = workReports.reportsOfTemplates((id) => id.startsWith(`mvgsm-${month}-`));
     const results = {};
-    for (const report of workReports.reportsOfTemplates(templates.map((template) => template.id))) {
+    for (const report of reports) {
       const index = weekOf.get(report.periodKey);
       if (index === undefined) continue;
       for (const answer of report.answers || []) {
@@ -143,7 +129,7 @@ function createMvgsm({ dataPath, users, getUserKey, getCurrentUser, isManagement
       }
     }
     // Ai đã nộp / chưa nộp tuần nào: theo mẫu của từng người.
-    const submitted = new Set(workReports.reportsOfTemplates(templates.map((template) => template.id)).map((report) => `${report.userId}|${weekOf.get(report.periodKey)}`));
+    const submitted = new Set(reports.map((report) => `${report.userId}|${weekOf.get(report.periodKey)}`));
     return { results, submitted: [...submitted] };
   }
 
@@ -341,14 +327,14 @@ function createMvgsm({ dataPath, users, getUserKey, getCurrentUser, isManagement
         const board = { ...cleaned, ...sheetInfo, updatedAt: new Date(now()).toISOString(), updatedBy: user.name || user.email || "" };
         boards[key] = board;
         writeBoards(boards);
-        syncTemplates(month, combinedBoard(month, boards));
+        syncTemplates(month);
         return sendJson(res, 200, { month, sheet, sheets: sheetsOf(boards, month).map(({ id, name, departmentId }) => ({ id, name, departmentId })), board, ...resultsFor(month), months: [...new Set(Object.keys(boards).map((item) => item.slice(0, 7)))].sort() }), true;
       }
       if (req.method === "DELETE") {
         if (!boards[sheetKey(month, sheet)]) return send(res, 404, "Không có bảng này."), true;
         delete boards[sheetKey(month, sheet)];
         writeBoards(boards);
-        syncTemplates(month, combinedBoard(month, boards));
+        syncTemplates(month);
         return sendJson(res, 200, { deleted: month }), true;
       }
       return send(res, 405, "Method Not Allowed"), true;

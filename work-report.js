@@ -250,6 +250,165 @@
     draw();
   }
 
+  // ---------- Kho báo cáo: 12 thư mục theo tháng, bấm vào để xem tổng hợp cả tháng ----------
+  const archiveCache = new Map();
+  const archiveStatusText = { submitted: 'Đã nộp', late: 'Nộp trễ', missing: 'Không nộp', overdue: 'Quá hạn', upcoming: 'Chưa đến hạn' };
+  const monthRange = (year, month) => {
+    const mm = String(month).padStart(2, '0');
+    const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return [`${year}-${mm}-01`, `${year}-${mm}-${String(last).padStart(2, '0')}`];
+  };
+  const archiveKey = (year, month) => `${reportType || 'all'}|${year}-${month}`;
+  const archiveRows = (year, month) => {
+    const key = archiveKey(year, month);
+    if (!archiveCache.has(key)) {
+      const [from, to] = monthRange(year, month);
+      archiveCache.set(key, typedRequest(`/api/work-reports/overview?from=${from}&to=${to}`).then((body) => body.rows).catch((error) => { archiveCache.delete(key); throw error; }));
+    }
+    return archiveCache.get(key);
+  };
+  const dayTime = (iso) => { if (!iso) return ''; const d = new Date(iso); const two = (n) => String(n).padStart(2, '0'); return two(d.getDate()) + '/' + two(d.getMonth() + 1) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); };
+  const avatarOf = (person) => `<span class="wr-avatar">${person.picture ? `<img src="${escape(person.picture)}" alt="" referrerpolicy="no-referrer" />` : escape((person.name || '?').charAt(0).toUpperCase())}</span>`;
+
+  async function renderArchive(panel) {
+    const state = overviewState.archive;
+    const nowYear = Number(today.date.slice(0, 4));
+    const nowMonth = Number(today.date.slice(5, 7));
+    const typeName = reportType ? ` ${reportTypeShort[reportType]}` : '';
+    if (state.month) return renderArchiveMonth(panel, state, typeName);
+    // The current month keeps changing, so it is always counted again.
+    archiveCache.delete(archiveKey(nowYear, nowMonth));
+    const months = Array.from({ length: 12 }, (_, index) => index + 1);
+    panel.innerHTML = `<section class="wr-archive">
+      <header class="wr-archive-head">
+        <button type="button" class="wr-archive-back" data-archive-exit>‹ Tổng quan</button>
+        <div class="wr-archive-title"><h2>🗂️ Kho báo cáo${typeName}</h2><p>Mỗi thư mục là một tháng. Bấm vào để xem tổng hợp toàn bộ báo cáo của tháng đó.</p></div>
+        <div class="wr-year-switch"><button type="button" data-year="-1" aria-label="Năm trước">‹</button><b>${state.year}</b><button type="button" data-year="1" aria-label="Năm sau" ${state.year >= nowYear ? 'disabled' : ''}>›</button></div>
+      </header>
+      <div class="wr-folders">${months.map((month) => {
+        const future = state.year > nowYear || (state.year === nowYear && month > nowMonth);
+        const current = state.year === nowYear && month === nowMonth;
+        return `<button type="button" class="wr-folder${future ? ' is-future' : ''}${current ? ' is-current' : ''}" data-month="${month}" ${future ? 'disabled' : ''}>
+          <span class="wr-folder-icon" aria-hidden="true"><i class="wr-folder-back"></i><i class="wr-folder-paper"></i><i class="wr-folder-front"><b>${String(month).padStart(2, '0')}</b></i></span>
+          <span class="wr-folder-name">Tháng ${month}</span>
+          <small data-folder-count>${future ? 'Chưa đến' : 'Đang đếm…'}</small>
+          ${current ? '<em class="wr-folder-now">Tháng này</em>' : ''}
+        </button>`;
+      }).join('')}</div>
+    </section>`;
+    panel.querySelector('[data-archive-exit]').onclick = () => { overviewState.archive = null; renderOverview(); };
+    panel.querySelectorAll('[data-year]').forEach((button) => { button.onclick = () => { state.year += Number(button.dataset.year); renderOverview(); }; });
+    panel.querySelectorAll('[data-month]').forEach((button) => { button.onclick = () => { state.month = Number(button.dataset.month); state.search = ''; renderOverview(); window.scrollTo({ top: 0, behavior: 'smooth' }); }; });
+    const year = state.year;
+    panel.querySelectorAll('.wr-folder:not(.is-future)').forEach(async (folder) => {
+      const label = folder.querySelector('[data-folder-count]');
+      try {
+        const rows = await archiveRows(year, Number(folder.dataset.month));
+        if (overviewState.archive !== state || state.year !== year || state.month) return;
+        const received = rows.filter((row) => row.reportId).length;
+        label.textContent = rows.length ? `${received} báo cáo` : 'Trống';
+        folder.classList.toggle('is-empty', !received);
+      } catch {
+        label.textContent = 'Lỗi tải';
+      }
+    });
+  }
+
+  async function renderArchiveMonth(panel, state, typeName) {
+    const { year, month } = state;
+    panel.innerHTML = '<p class="wr-empty">Đang tải...</p>';
+    let rows;
+    try {
+      rows = await archiveRows(year, month);
+    } catch (error) {
+      panel.innerHTML = `<div class="wr-empty"><b>Không tải được báo cáo tháng ${month}/${year}</b><small>${escape(error.message || '')}</small></div>`;
+      return;
+    }
+    if (overviewState.archive !== state || state.month !== month || state.year !== year) return;
+    const count = (...statuses) => rows.filter((row) => statuses.includes(row.status)).length;
+    const received = rows.filter((row) => row.reportId);
+    const people = [...rows.reduce((map, row) => {
+      const person = map.get(row.userId) || { ...row, list: [] };
+      person.list.push(row);
+      return map.set(row.userId, person);
+    }, new Map()).values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    const due = rows.length - count('upcoming');
+    const rate = due ? Math.round((received.length / due) * 100) : null;
+    panel.innerHTML = `<section class="wr-archive">
+      <header class="wr-archive-head">
+        <button type="button" class="wr-archive-back" data-archive-folders>‹ Kho báo cáo</button>
+        <div class="wr-archive-title"><h2>📂 Báo cáo tháng ${month}/${year}</h2><p>Tổng hợp toàn bộ báo cáo trong tháng · ${people.length} nhân viên${rate === null ? '' : ` · tỉ lệ nộp ${rate}%`}</p></div>
+        ${received.length ? `<button type="button" class="wr-archive-all" data-archive-all>📄 Xem toàn bộ nội dung (${received.length})</button>` : ''}
+      </header>
+      <div class="wr-archive-stats">${[['submitted', 'Đúng hạn', count('submitted')], ['late', 'Nộp trễ', count('late')], ['missing', 'Không nộp', count('missing', 'overdue')], ['upcoming', 'Chưa đến hạn', count('upcoming')]].map(([status, label, n]) => `<div class="is-${status}"><b>${n}</b><span>${label}</span></div>`).join('')}</div>
+      ${people.length > 1 ? `<input type="search" class="wr-archive-search" placeholder="Tìm nhân viên..." value="${escape(state.search || '')}" data-archive-search />` : ''}
+      <div data-archive-body></div>
+    </section>`;
+    panel.querySelector('[data-archive-folders]').onclick = () => { state.month = null; renderOverview(); };
+    const body = panel.querySelector('[data-archive-body]');
+    const draw = () => {
+      const query = (state.search || '').trim().toLowerCase();
+      const shown = people.filter((person) => !query || `${person.name} ${person.title || ''} ${person.department || ''}`.toLowerCase().includes(query));
+      body.innerHTML = !rows.length
+        ? `<div class="wr-empty"><span aria-hidden="true">📭</span><b>Tháng ${month}/${year} chưa có báo cáo nào</b><small>Không có mẫu báo cáo nào được giao trong tháng này.</small></div>`
+        : !shown.length ? '<div class="wr-empty"><span aria-hidden="true">🔍</span><b>Không tìm thấy nhân viên</b><small>Thử từ khóa khác.</small></div>'
+          : `<div class="wr-archive-people">${shown.map((person) => {
+            const got = person.list.filter((row) => row.reportId).length;
+            return `<article class="wr-archive-person">
+              <header>${avatarOf(person)}<span class="wr-archive-who"><b>${escape(person.name)}</b><small>${escape([person.title, person.department].filter(Boolean).join(' · '))}</small></span><em>${got}/${person.list.length} đã nộp</em></header>
+              <div class="wr-archive-list">${[...person.list].sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.templateName.localeCompare(b.templateName, 'vi')).map((row) => `<button type="button" class="wr-archive-row is-${row.status}" ${row.reportId ? `data-report="${escape(row.reportId)}"` : 'disabled'}>
+                <span class="wr-archive-row-text"><b>${escape(row.templateName)}</b><small>${escape(row.periodLabel)}</small></span>
+                <span class="wr-pill is-${row.status}">${archiveStatusText[row.status] || ''}${row.submittedAt ? ` · ${dayTime(row.submittedAt)}` : ''}</span>
+                ${row.reportId ? '<span class="wr-view">Xem ›</span>' : ''}
+              </button>`).join('')}</div>
+            </article>`;
+          }).join('')}</div>`;
+      body.querySelectorAll('[data-report]').forEach((button) => { button.onclick = async () => openModal(reportDetail((await request(`/api/work-reports/${button.dataset.report}`)).report)); });
+    };
+    draw();
+    const search = panel.querySelector('[data-archive-search]');
+    if (search) search.oninput = () => { state.search = search.value; draw(); };
+    const all = panel.querySelector('[data-archive-all]');
+    if (all) all.onclick = async () => {
+      const label = all.textContent;
+      all.disabled = true;
+      all.textContent = 'Đang tải nội dung...';
+      try {
+        // Fetch a few reports at a time so a big month does not flood the server.
+        const queue = [...received].sort((a, b) => a.name.localeCompare(b.name, 'vi') || a.dueDate.localeCompare(b.dueDate));
+        const results = new Array(queue.length);
+        let next = 0;
+        await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
+          while (next < queue.length) {
+            const index = next++;
+            results[index] = (await request(`/api/work-reports/${queue[index].reportId}`)).report;
+          }
+        }));
+        const reports = results.filter(Boolean);
+        const byPerson = [...reports.reduce((map, report) => map.set(report.userName, [...(map.get(report.userName) || []), report]), new Map())];
+        modal.classList.add('is-wide');
+        openModal(`<div class="wr-archive-print">
+          <div class="wr-archive-print-head"><div><h2 class="wr-modal-title">📂 Báo cáo tháng ${month}/${year}</h2><p class="wr-modal-sub">${reports.length} báo cáo · ${byPerson.length} nhân viên</p></div><button type="button" class="wr-archive-all" data-archive-print>🖨️ In / lưu PDF</button></div>
+          ${byPerson.map(([name, list]) => `<section class="wr-archive-doc-group"><h3>${escape(name)}<small>${list.length} báo cáo</small></h3>
+            ${list.map((report) => `<article class="wr-archive-doc"><header><b>${escape(report.templateName)}</b><small>${escape(report.periodLabel || report.date)} · ${report.late ? 'Nộp trễ' : 'Đúng hạn'} · ${escape(dayTime(report.submittedAt))}</small></header>
+              <div class="wr-detail">${report.answers.map((answer) => `<div class="wr-detail-row"><b>${escape(answer.label)}</b>${answerView(answer)}</div>`).join('')}</div></article>`).join('')}
+          </section>`).join('')}
+        </div>`);
+        modalBody.querySelector('[data-archive-print]').onclick = () => {
+          document.body.classList.add('wr-print-archive');
+          const done = () => { document.body.classList.remove('wr-print-archive'); window.removeEventListener('afterprint', done); };
+          window.addEventListener('afterprint', done);
+          window.print();
+        };
+      } catch (error) {
+        alert(error.message || 'Không tải được nội dung báo cáo.');
+      } finally {
+        all.disabled = false;
+        all.textContent = label;
+      }
+    };
+  }
+
   function renderField(card, item, value) {
     const host = card.querySelector(`[data-field="${CSS.escape(item.id)}"]`);
     const parts = partsOf(item);
@@ -390,6 +549,7 @@
   const addDays = (key, days) => { const date = new Date(`${key}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0, 10); };
   async function renderOverview() {
     const panel = panels.overview;
+    if (overviewState.archive) return renderArchive(panel);
     // Mặc định theo loại báo cáo: ngày = hôm nay, tuần = 7 ngày gần nhất, tháng = tháng này.
     overviewState.from ||= reportType === 'monthly' ? `${today.date.slice(0, 8)}01` : reportType === 'weekly' ? addDays(today.date, -6) : today.date;
     overviewState.to ||= today.date;
@@ -473,6 +633,7 @@
           ${barChart()}
         </section>
       </div>
+      <button type="button" class="wr-archive-open" data-ov-archive><span class="wr-archive-open-icon" aria-hidden="true">🗂️</span><span><b>Kho báo cáo</b><small>Lưu trữ báo cáo theo từng tháng · bấm để mở 12 thư mục</small></span><i aria-hidden="true">›</i></button>
       <button type="button" class="wr-detail-toggle${overviewState.detail ? ' is-open' : ''}" aria-expanded="${overviewState.detail}" data-ov-detail><span>📋 Chi tiết báo cáo</span><small>${rows.length} báo cáo · ${peopleCount} nhân viên</small><i aria-hidden="true">▾</i></button>
       <div class="wr-ov-detail" data-ov-detail-body ${overviewState.detail ? '' : 'hidden'}>
       <div class="wr-dash-toolbar">
@@ -594,6 +755,7 @@
         drawBody();
       };
     });
+    panel.querySelector('[data-ov-archive]').onclick = () => { overviewState.archive = { year: Number(today.date.slice(0, 4)), month: null, search: '' }; renderOverview(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     panel.querySelector('[data-ov-detail]').onclick = (event) => {
       overviewState.detail = !overviewState.detail;
       event.currentTarget.classList.toggle('is-open', overviewState.detail);
