@@ -146,6 +146,10 @@
     // A weekly/monthly report whose input opens later shows locked and does not count as to-do yet.
     items.forEach((item) => { item.locked = !item.report && Boolean(item.period.opensOn) && today.date < item.period.opensOn; });
     const done = items.filter((item) => (item.report && !item.revision) || item.locked).length;
+    // Đã mở xem loại báo cáo này: số đỏ trên thẻ ở trang Báo cáo công việc mất đi cho tới khi có báo cáo mới cần nộp.
+    if (reportType && !managerView) {
+      try { localStorage.setItem(`gusa-wr-seen:${reportType}`, JSON.stringify(items.filter((item) => !item.locked && (!item.report || item.revision)).map((item) => `${item.template.id}|${item.period.key}|${item.revision ? 'r' : ''}`))); } catch {}
+    }
     // Manager pages (Mẫu báo cáo, Quản lý báo cáo) do not show the personal "reports to submit" chip.
     statusChip.hidden = !items.length || Boolean(managerView);
     statusChip.className = `wr-status ${done === items.length ? 'is-done' : 'is-missing'}`;

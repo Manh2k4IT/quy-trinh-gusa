@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="management.css?v=20261211-sidebarw" />
-    <link rel="stylesheet" href="attendance-choice.css?v=20261211-bottom" />
+    <link rel="stylesheet" href="attendance-choice.css?v=20261211-due" />
     <link rel="stylesheet" href="friendly-modern.css?v=20261210-5" />
     <link rel="stylesheet" href="capybara-loader.css?v=20261210-3" /><link rel="stylesheet" href="logout-button.css?v=20261210-2" /><link rel="stylesheet" href="bin-button.css?v=20261210-2" /><link rel="stylesheet" href="bell-notification.css?v=20261210-2" /><script src="bin-button.js?v=20261210-1" defer></script>
     <script src="capybara-loader.js?v=20261210-2"></script>
@@ -52,6 +52,43 @@
         </section>
       </main>
     </div>
+    <script>
+      // Số báo cáo đang cần nộp trên từng thẻ (ngày / tuần / tháng), chỉ hiện với người được giao.
+      (() => {
+        const cards = { daily: 'work-report.html?type=daily', weekly: 'work-report.html?type=weekly', monthly: 'work-report.html?type=monthly' };
+        const names = { daily: 'báo cáo ngày', weekly: 'báo cáo tuần', monthly: 'báo cáo tháng' };
+        const render = (data) => {
+          const counts = { daily: 0, weekly: 0, monthly: 0 };
+          const seen = {};
+          Object.keys(counts).forEach((key) => { try { seen[key] = new Set(JSON.parse(localStorage.getItem(`gusa-wr-seen:${key}`) || '[]')); } catch { seen[key] = new Set(); } });
+          (data?.items || []).forEach((item) => {
+            const locked = !item.report && item.period?.opensOn && data.date < item.period.opensOn;
+            if (locked || (item.report && !item.revision)) return;
+            const frequency = item.template?.schedule?.frequency || 'daily';
+            // Chỉ đếm báo cáo chưa xem: vào trang loại đó rồi thì số mất, có báo cáo mới mới hiện lại.
+            if (frequency in counts && !seen[frequency].has(`${item.template.id}|${item.period.key}|${item.revision ? 'r' : ''}`)) counts[frequency] += 1;
+          });
+          Object.entries(cards).forEach(([key, href]) => {
+            const card = document.querySelector(`.attendance-choice-card[href="${href}"]`);
+            if (!card) return;
+            let badge = card.querySelector(':scope > [data-report-due]');
+            if (!counts[key]) return badge?.remove();
+            if (!badge) {
+              badge = document.createElement('span');
+              badge.className = 'notification-badge';
+              badge.dataset.reportDue = '';
+              card.append(badge);
+            }
+            badge.textContent = counts[key] > 99 ? '99+' : String(counts[key]);
+            badge.setAttribute('aria-label', `${counts[key]} ${names[key]} mới cần nộp`);
+          });
+        };
+        const load = () => fetch('/api/work-reports/today', { cache: 'no-store' }).then((response) => (response.ok ? response.json() : null)).then(render).catch(() => {});
+        load();
+        window.addEventListener('pageshow', (event) => { if (event.persisted) load(); });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+      })();
+    </script>
     <script src="admin-menu.js?v=20261211-sidebar1"></script>
   </body>
 </html>
