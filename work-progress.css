@@ -222,3 +222,7 @@ body[data-theme="dark"] .wp-col:hover .wp-col-bar { background: rgba(255, 255, 2
 .wp-stack .is-done { background: var(--wp-done); }
 .wp-stack .is-doing { background: var(--wp-doing); }
 .wp-stack .is-todo { background: var(--wp-todo); }
+.wp-plot { container-type: inline-size; }
+@container (max-width: 520px) { .wp-col-label.is-minor { visibility: hidden; } }
+.wp-chart { margin-top: .9rem; }
+.wp-axis-title { margin: .6rem 0 0; color: var(--wp-text-2, #667085); font-size: .76rem; font-weight: 700; }

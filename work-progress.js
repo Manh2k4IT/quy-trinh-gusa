@@ -31,13 +31,6 @@
   const updated = (date) => (date ? `cập nhật ${date === today ? 'hôm nay' : shortDate(date)}` : 'chưa cập nhật');
   const legend = (counts) => `<ul class="wp-legend">${stackOrder.map(([key, label]) => `<li><i class="is-${key}" aria-hidden="true"></i>${label}${counts ? ` <b>${counts[key]}</b>` : ''}</li>`).join('')}</ul>`;
   const isStale = (item) => item.status !== 'done' && (!item.date || daysBetween(item.date, today) >= STALE_DAYS);
-  // Clean axis maximum (1, 2, 5 × 10^n) and 4 evenly spaced ticks.
-  const niceMax = (value) => {
-    if (value <= 4) return 4;
-    const power = 10 ** Math.floor(Math.log10(value));
-    const step = [1, 2, 2.5, 5, 10].find((candidate) => candidate * power * 4 >= value) * power;
-    return step * 4;
-  };
 
   function syncUrl() {
     const url = new URL(location.href);
@@ -133,24 +126,30 @@
     items.forEach((item) => { if (byDay[item.date]) byDay[item.date][item.status] += 1; });
     const undated = items.filter((item) => !item.date || item.date.slice(0, 7) !== month).length;
     const peak = Math.max(0, ...days.map((day) => byDay[day].todo + byDay[day].doing + byDay[day].done));
-    const max = niceMax(peak);
-    const ticks = [0, 1, 2, 3, 4].map((step) => (max / 4) * step);
-    const labelEvery = days.length > 20 ? 5 : days.length > 10 ? 2 : 1;
+    // Trục dọc theo ngày nhiều việc nhất để cột đủ cao; tổng cả tháng ghi ở tiêu đề trục.
+    const monthTotal = days.reduce((sum, day) => sum + byDay[day].todo + byDay[day].doing + byDay[day].done, 0);
+    const top = Math.max(4, peak);
+    // Mốc tròn sát nhất (tối đa 5 khoảng): 4 → 0..4, 7 → 0, 2, 4, 6, 8, 18 → 0, 5, …, 20.
+    const tickStep = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find((step) => Math.ceil(top / step) <= 5) || 10000;
+    const max = Math.ceil(top / tickStep) * tickStep;
+    const ticks = Array.from({ length: max / tickStep + 1 }, (_, index) => index * tickStep);
     const columnsHtml = days.map((day, index) => {
       const counts = byDay[day];
       const total = counts.todo + counts.doing + counts.done;
       const tip = `${shortDate(day)}: ${total} việc — ${stackOrder.map(([key, label]) => `${label} ${counts[key]}`).join(', ')}`;
       const segments = stackOrder.filter(([key]) => counts[key]).map(([key]) => `<i class="is-${key}" style="height:${(counts[key] / max) * 100}%"></i>`).join('');
-      const showLabel = day === today || ((index + 1) % labelEvery === 0 && Math.abs(index + 1 - Number(today.slice(8, 10))) > 1) || index === 0;
+      // Mọi cột đều ghi ngày; khung hẹp (điện thoại) chỉ ẩn bớt ngày chẵn, hôm nay luôn hiện.
+      const minor = day !== today && (index + 1) % 2 === 0;
       return `<div class="wp-col${day === today ? ' is-today' : ''}" data-tip="${escape(tip)}" tabindex="0" aria-label="${escape(tip)}">
         <div class="wp-col-bar">${segments}</div>
-        <span class="wp-col-label">${showLabel ? Number(day.slice(8, 10)) : ''}</span>
+        <span class="wp-col-label${minor ? ' is-minor' : ''}">${Number(day.slice(8, 10))}</span>
       </div>`;
     }).join('');
     const tableRows = days.filter((day) => byDay[day].todo + byDay[day].doing + byDay[day].done).map((day) => `<tr><td>${shortDate(day)}</td>${stackOrder.map(([key]) => `<td>${byDay[day][key]}</td>`).join('')}</tr>`).join('');
     return `<article class="wp-card-box is-wide">
       <header><h2>Việc theo ngày cập nhật</h2><small>mỗi việc tính vào ngày cập nhật gần nhất</small></header>
       ${legend()}
+      <p class="wp-axis-title">Số việc mỗi ngày · cả tháng ${monthTotal} việc</p>
       <div class="wp-chart" style="--wp-max:${max}">
         <div class="wp-axis" aria-hidden="true">${ticks.slice().reverse().map((tick) => `<span>${fmt(tick)}</span>`).join('')}</div>
         <div class="wp-plot">
