@@ -472,7 +472,7 @@ function applySpecialAttendanceStatuses(usersToRender = users) {
 				const label = escapeReportText(`Sắp nghỉ: ${halfDay ? (record.attendanceType === 'half-day-morning' ? 'nghỉ buổi sáng' : 'nghỉ buổi chiều') : 'nghỉ phép cả ngày'} (đã duyệt, chưa tính công)`);
 				cell.className = `attendance-day attendance-day-future attendance-day-upcoming-leave${halfDay ? ' is-half' : ''}`;
 				cell.title = label;
-				cell.innerHTML = `<span class="attendance-upcoming-label" aria-label="${label}">Sắp<br>nghỉ</span>`;
+				cell.innerHTML = `<span class="attendance-upcoming-label" aria-label="${label}">P</span>`;
 				continue;
 			}
 			if (!date.startsWith(monthSelect.value) || (!dayStatuses.includes(record.status) && record.workMode !== 'online' && !['half-day-morning', 'half-day-afternoon'].includes(record.attendanceType))) continue;
