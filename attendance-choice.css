@@ -57,7 +57,7 @@ body[data-theme="dark"] .attendance-choice-card[href="payment-proposal.html"] .a
 body[data-theme="dark"] .attendance-network-settings { color: #e2e8f0; background: #182536; border-color: #334155; }
 body[data-theme="dark"] .attendance-network-settings textarea { color: #e2e8f0; background: #101c2d; }
 @media (max-width: 680px) {
-  .attendance-choice-content { padding: 1.4rem 1rem 2rem; }
+  .attendance-choice-content { padding: 1.4rem 1rem calc(4.5rem + env(safe-area-inset-bottom, 0px)); }
   .attendance-choice-heading { margin: .7rem auto 1.4rem; }
   .attendance-choice-heading p { font-size: .9rem; }
   .attendance-choice-grid, .attendance-choice-grid.has-three { grid-template-columns: 1fr; gap: .9rem; }
