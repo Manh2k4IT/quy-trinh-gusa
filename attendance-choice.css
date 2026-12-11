@@ -117,4 +117,6 @@ body.attendance-choice-screen .attendance-choice-grid.has-four { width: min(100%
 @media (max-width: 1360px) { body.attendance-choice-screen .attendance-choice-grid.has-four { width: min(100%, 980px); grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) { body.attendance-choice-screen .attendance-choice-grid.has-four { grid-template-columns: 1fr; } }
 .attendance-choice-card { position: relative; }
-.attendance-choice-card > [data-report-due] { z-index: 2; top: .9rem; right: .9rem; min-width: 28px; height: 28px; font-size: .88rem; box-shadow: 0 6px 14px rgba(229, 57, 53, .35); }
+.attendance-choice-card > [data-report-due] { z-index: 2; }
+body[data-theme="dark"] .attendance-choice-card > .report-unread-badge { color: #ffb6c0; border-color: #92515a; background: #502c34; }
+body[data-theme="dark"] .attendance-choice-card > .report-unread-badge::after { border-color: #502c34; }

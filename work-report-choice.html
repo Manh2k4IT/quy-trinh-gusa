@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="management.css?v=20261211-sidebarw" />
-    <link rel="stylesheet" href="attendance-choice.css?v=20261211-due" />
+    <link rel="stylesheet" href="report-notifications.css?v=20261007-2" /><link rel="stylesheet" href="attendance-choice.css?v=20261211-due2" />
     <link rel="stylesheet" href="friendly-modern.css?v=20261210-5" />
     <link rel="stylesheet" href="capybara-loader.css?v=20261210-3" /><link rel="stylesheet" href="logout-button.css?v=20261210-2" /><link rel="stylesheet" href="bin-button.css?v=20261210-2" /><link rel="stylesheet" href="bell-notification.css?v=20261210-2" /><script src="bin-button.js?v=20261210-1" defer></script>
     <script src="capybara-loader.js?v=20261210-2"></script>
@@ -72,14 +72,16 @@
             const card = document.querySelector(`.attendance-choice-card[href="${href}"]`);
             if (!card) return;
             let badge = card.querySelector(':scope > [data-report-due]');
+            card.classList.toggle('has-unread-report', Boolean(counts[key]));
             if (!counts[key]) return badge?.remove();
             if (!badge) {
               badge = document.createElement('span');
-              badge.className = 'notification-badge';
+              badge.className = 'report-unread-badge';
               badge.dataset.reportDue = '';
+              badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg><span data-report-due-count></span><span>Mới</span>';
               card.append(badge);
             }
-            badge.textContent = counts[key] > 99 ? '99+' : String(counts[key]);
+            badge.querySelector('[data-report-due-count]').textContent = counts[key] > 99 ? '99+' : String(counts[key]);
             badge.setAttribute('aria-label', `${counts[key]} ${names[key]} mới cần nộp`);
           });
         };
