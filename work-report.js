@@ -1,6 +1,14 @@
 (function () {
   const panels = Object.fromEntries([...document.querySelectorAll('[data-wr-panel]')].map((panel) => [panel.dataset.wrPanel, panel]));
   const tabs = document.querySelector('[data-wr-tabs]');
+  // Tab icon in its own span so inactive tabs can show it in grey.
+  tabs?.querySelectorAll('button').forEach((button) => {
+    const match = /^(\S+)\s+(.+)$/.exec(button.textContent.trim());
+    if (!match) return;
+    const icon = document.createElement('span'); icon.className = 'wr-tab-icon'; icon.setAttribute('aria-hidden', 'true'); icon.textContent = match[1];
+    const label = document.createElement('span'); label.textContent = match[2];
+    button.replaceChildren(icon, label);
+  });
   const statusChip = document.querySelector('[data-wr-status]');
   const dateLabel = document.querySelector('[data-wr-date]');
   const modal = document.querySelector('[data-wr-modal]');
@@ -55,6 +63,7 @@
   const reportTypeShort = { daily: 'ngày', weekly: 'tuần', monthly: 'tháng · KPI' };
   const managerView = managerViews[managerViewKey] ? (managerViewKey === 'manage' && reportType ? `Quản lý báo cáo ${reportTypeShort[reportType]}` : managerViews[managerViewKey].title) : '';
   if (managerView) {
+    document.body.dataset.wrView = managerViewKey;
     const titleElement = document.querySelector('.wr-eyebrow')?.parentElement?.querySelector('h1');
     if (titleElement) titleElement.textContent = managerView;
     const eyebrow = document.querySelector('.wr-eyebrow');
@@ -63,6 +72,13 @@
     const crumb = document.querySelector('.breadcrumbs strong');
     if (crumb) crumb.textContent = managerView;
   }
+  const setTabCount = (key, count) => {
+    const tab = tabs?.querySelector(`[data-wr-tab="${key}"]`);
+    if (!tab) return;
+    let badge = tab.querySelector('.wr-tab-count');
+    if (!badge) { badge = document.createElement('span'); badge.className = 'wr-tab-count'; tab.append(badge); }
+    badge.textContent = count;
+  };
   let me = { name: '' };
   let today = null;
   const drafts = {};
@@ -130,7 +146,8 @@
     // A weekly/monthly report whose input opens later shows locked and does not count as to-do yet.
     items.forEach((item) => { item.locked = !item.report && Boolean(item.period.opensOn) && today.date < item.period.opensOn; });
     const done = items.filter((item) => (item.report && !item.revision) || item.locked).length;
-    statusChip.hidden = !items.length;
+    // Manager pages (Mẫu báo cáo, Quản lý báo cáo) do not show the personal "reports to submit" chip.
+    statusChip.hidden = !items.length || Boolean(managerView);
     statusChip.className = `wr-status ${done === items.length ? 'is-done' : 'is-missing'}`;
     statusChip.textContent = done === items.length ? (items.some((item) => item.locked) ? 'Chưa có báo cáo cần nộp lúc này' : `Đã nộp đủ ${items.length} báo cáo`) : `Còn ${items.length - done} báo cáo cần nộp`;
     if (!items.length) {
@@ -143,16 +160,23 @@
     ordered.forEach((item) => { if ((!item.report || item.revision) && !item.locked && !item.seenOpen) { openCards.add(cardKey(item)); item.seenOpen = true; } });
     const submitted = items.filter((item) => item.report).length;
     const locked = items.filter((item) => item.locked).length;
-    panel.innerHTML = `<div class="wr-summary"><span class="is-todo"><b>${items.length - done}</b> cần nộp</span><span class="is-done"><b>${submitted}</b> đã nộp</span>${locked ? `<span class="is-locked"><b>${locked}</b> chưa mở</span>` : ''}</div>`
+    const todo = items.length - done;
+    const percent = items.length ? Math.round((done / items.length) * 100) : 0;
+    panel.innerHTML = `<div class="wr-mine-hero${todo ? '' : ' is-complete'}">
+        <span class="wr-ring" style="--p:${percent}" role="img" aria-label="Đã xong ${done}/${items.length} báo cáo"><b>${done}<small>/${items.length}</small></b></span>
+        <div class="wr-mine-text"><b>${todo ? `Còn ${todo} báo cáo cần nộp` : 'Tuyệt vời, bạn đã nộp đủ rồi 🎉'}</b><small>${todo ? 'Mở từng báo cáo bên dưới, điền các mục rồi bấm Nộp. Nộp xong vẫn sửa lại được.' : 'Không còn báo cáo nào cần nộp lúc này. Bạn vẫn có thể mở lại để xem hoặc sửa.'}</small></div>
+        <div class="wr-summary"><span class="is-todo"><b>${todo}</b> cần nộp</span><span class="is-done"><b>${submitted}</b> đã nộp</span>${locked ? `<span class="is-locked"><b>${locked}</b> chưa mở</span>` : ''}</div>
+      </div>`
       + ordered.map((entry) => {
         const { template, period, report } = entry;
         const state = entry.revision ? ['is-revision', 'Cần chỉnh sửa'] : report ? (report.late ? ['is-late', `Nộp trễ · ${clock(report.submittedAt)}`] : ['is-done', `Đã nộp · ${clock(report.submittedAt)}`]) : entry.locked ? ['is-locked', `Mở từ ${period.opensOn.slice(8, 10)}/${period.opensOn.slice(5, 7)}`] : entry.late ? ['is-missing', 'Quá hạn'] : ['is-pending', 'Chưa nộp'];
         const open = openCards.has(cardKey(entry));
-        return `<section class="wr-report-card ${state[0]}${open ? ' is-open' : ''}" data-template="${escape(cardKey(entry))}">
+        const frequency = ['daily', 'weekly', 'monthly'].includes(template.schedule?.frequency) ? template.schedule.frequency : 'daily';
+        return `<section class="wr-report-card ${state[0]} is-f-${frequency}${open ? ' is-open' : ''}" data-template="${escape(cardKey(entry))}">
           <button type="button" class="wr-card-head" data-toggle-card aria-expanded="${open}">
-            <span class="wr-card-icon" aria-hidden="true">${entry.revision ? '✎' : report ? '✓' : entry.locked ? '🔒' : '✎'}</span>
+            <span class="wr-card-icon" aria-hidden="true">${{ daily: '☀️', weekly: '🗓️', monthly: '📆' }[frequency]}<i class="wr-card-dot">${entry.revision ? '✎' : report ? '✓' : entry.locked ? '🔒' : '!'}</i></span>
             <span class="wr-card-title"><span class="wr-card-tags">${kindTags(template)}</span><b>${escape(template.name)}</b><small>${escape(period.label)} · <span class="wr-due">Hạn ${escape(period.dueLabel)} ${escape(template.deadline)}</span> · ${template.items.length} mục</small></span>
-            <span class="wr-card-status"><span class="wr-pill ${state[0]}">${state[1]}</span><span class="wr-toggle-label">${open ? 'Thu gọn ▴' : entry.revision ? 'Sửa & nộp lại ▾' : report ? 'Xem / sửa ▾' : entry.locked ? 'Xem ▾' : 'Mở để nộp ▾'}</span></span>
+            <span class="wr-card-status"><span class="wr-pill ${state[0]}">${state[1]}</span><span class="wr-toggle-label">${open ? 'Thu gọn' : entry.revision ? 'Sửa & nộp lại' : report ? 'Xem / sửa' : entry.locked ? 'Xem' : 'Mở để nộp'}<i class="wr-chev" aria-hidden="true"></i></span></span>
           </button>
           <div class="wr-card-body"></div>
         </section>`;
@@ -193,7 +217,7 @@
         <div class="wr-item-field" data-field="${escape(item.id)}"></div>
       </div>`).join('')}
       <p class="wr-error" data-wr-error role="alert" hidden></p>
-      <button class="wr-submit" type="submit">${report ? 'Cập nhật báo cáo' : 'Nộp báo cáo'}</button>
+      <div class="wr-form-foot"><small>${template.items.length} mục${template.items.some((item) => item.required) ? ` · ${template.items.filter((item) => item.required).length} mục bắt buộc` : ''} · hạn ${escape(period.dueLabel)} ${escape(template.deadline)}</small><button class="wr-submit" type="submit">${report ? 'Cập nhật báo cáo' : 'Nộp báo cáo'}</button></div>
     </form>`;
     template.items.forEach((item) => renderField(card, item, draft[item.id]));
     card.querySelector('form').addEventListener('submit', (event) => submitReport(event, entry, draft));
@@ -588,6 +612,7 @@
     const { departments, positions, assignments, users } = structure;
     const save = async (url, body, method = 'POST') => renderStructure({ ...await request(url, { method, body: body && JSON.stringify(body) }), users });
     const placed = users.filter((person) => assignments[person.id]?.departmentId).length;
+    setTabCount('structure', departments.length);
     const placeLabel = (place) => {
       const department = departments.find((item) => item.id === place?.departmentId);
       if (!department) return '';
@@ -596,14 +621,15 @@
     };
     panel.innerHTML = `<div class="wr-structure">
       <section class="wr-structure-col">
-        <div class="wr-col-head"><span class="wr-col-icon" aria-hidden="true">🏢</span><div><h2>Phòng ban & vị trí</h2><p>${departments.length} phòng ban · ${positions.length} vị trí</p></div></div>
+        <div class="wr-col-head"><span class="wr-col-icon" aria-hidden="true">🏢</span><div><h2>Phòng ban & vị trí</h2><p><span class="wr-mini-pill">${departments.length} phòng ban</span><span class="wr-mini-pill">${positions.length} vị trí</span></p></div></div>
         <form class="wr-add-row" data-add-department><input name="name" placeholder="Tên phòng ban mới, ví dụ: Kho vải Quận 4" maxlength="120" required /><button type="submit" class="wr-primary">+ Thêm</button></form>
-        ${departments.length ? departments.map((department) => {
+        ${departments.length ? departments.map((department, departmentIndex) => {
           const departmentPositions = positions.filter((position) => position.departmentId === department.id);
           const members = users.filter((person) => assignments[person.id]?.departmentId === department.id).length;
-          return `<article class="wr-dept" data-department="${escape(department.id)}">
+          return `<article class="wr-dept is-tone-${departmentIndex % 6}" data-department="${escape(department.id)}">
             <div class="wr-dept-head">
-              <div class="wr-dept-title"><b>${escape(department.name)}</b><small>${departmentPositions.length} vị trí · ${members} người</small></div>
+              <span class="wr-dept-badge" aria-hidden="true">${escape((department.name || '?').trim().charAt(0).toUpperCase())}</span>
+              <div class="wr-dept-title"><b>${escape(department.name)}</b><small><span>📌 ${departmentPositions.length} vị trí</span><span>👥 ${members} người</span></small></div>
               <div class="wr-icon-actions"><button type="button" data-rename-department title="Đổi tên" aria-label="Đổi tên phòng ban">✏️</button><button type="button" class="is-danger" data-delete-department title="Xóa" aria-label="Xóa phòng ban">🗑</button></div>
             </div>
             <div class="wr-position-list">${departmentPositions.map((position) => `<span class="wr-position" data-position="${escape(position.id)}">${escape(position.name)}<button type="button" data-delete-position aria-label="Xóa vị trí ${escape(position.name)}">×</button></span>`).join('') || '<small>Chưa có vị trí. Thêm vị trí ở ô bên dưới.</small>'}</div>
@@ -612,7 +638,7 @@
         }).join('') : '<div class="wr-empty"><span aria-hidden="true">🏢</span><b>Chưa có phòng ban</b><small>Nhập tên phòng ban ở ô bên trên rồi bấm "+ Thêm".</small></div>'}
       </section>
       <section class="wr-structure-col">
-        <div class="wr-col-head"><span class="wr-col-icon" aria-hidden="true">👥</span><div><h2>Xếp nhân viên</h2><p>${placed}/${users.length} người đã xếp · mẫu báo cáo tự giao theo đây</p></div></div>
+        <div class="wr-col-head"><span class="wr-col-icon" aria-hidden="true">👥</span><div><h2>Xếp nhân viên</h2><p><span class="wr-mini-pill is-strong">${placed}/${users.length} đã xếp</span><span class="wr-col-hint">Mẫu báo cáo tự giao theo đây</span></p></div></div>
         <div class="wr-people-tools"><input type="search" class="wr-search" placeholder="Tìm theo tên hoặc email..." data-search-people />
           <div class="wr-filter-chips is-compact">${[['all', `Tất cả (${users.length})`], ['unplaced', `Chưa xếp (${users.length - placed})`], ['placed', `Đã xếp (${placed})`]].map(([value, label]) => `<button type="button" class="${peopleFilter === value ? 'is-active' : ''}" data-people-filter="${value}">${label}</button>`).join('')}</div></div>
         <div class="wr-people">${users.map((person) => {
@@ -669,18 +695,55 @@
     const panel = panels.templates;
     templateData = await typedRequest('/api/work-reports/templates');
     const { templates, departments, positions, users } = templateData;
+    setTabCount('templates', templates.length);
     const departmentName = (id) => departments.find((item) => item.id === id)?.name || 'Phòng ban đã xóa';
     const positionName = (id) => { const position = positions.find((item) => item.id === id); return position ? `${departmentName(position.departmentId)} › ${position.name}` : 'Vị trí đã xóa'; };
     const userName = (id) => users.find((item) => item.id === id)?.name || id;
-    panel.innerHTML = `<div class="wr-templates-head"><p>Mỗi mẫu có lịch nộp riêng (mỗi ngày, mỗi tuần hoặc mỗi tháng) và áp dụng cho phòng ban, vị trí hoặc nhân viên được chọn.</p><button type="button" class="wr-primary" data-new-template>+ Tạo mẫu mới</button></div>
-      ${templates.length ? templates.map((template) => `<article class="wr-template-card">
-        <div class="wr-template-main"><h3>${escape(template.name)}${template.kpi ? ' <span class="wr-kpi-badge">📈 KPI</span>' : ''}</h3>
-        <p>🗓️ ${escape(scheduleText(template.schedule))} · hạn ${escape(template.deadline)} · ${template.items.length} mục${template.requireBeforeCheckout ? ' · Chặn check-out khi chưa nộp' : ''}</p>
-        <div class="wr-chips">${template.targets.departmentIds.map((id) => `<span>🏢 ${escape(departmentName(id))}</span>`).join('')}${template.targets.positionIds.map((id) => `<span>👤 ${escape(positionName(id))}</span>`).join('')}${template.targets.userIds.map((id) => `<span>🙋 ${escape(userName(id))}</span>`).join('')}</div>
-        <p class="wr-recipients">${template.recipients.length ? `<b>${template.recipients.length} người nhận:</b> ${escape(template.recipients.join(', '))}` : '<b>Chưa có ai nhận mẫu này.</b> Hãy xếp nhân viên vào phòng ban / vị trí đã chọn, hoặc chọn nhân viên cụ thể.'}</p></div>
-        <div class="wr-template-actions"><button type="button" data-edit-template="${escape(template.id)}">Sửa</button><button type="button" class="is-danger" data-delete-template="${escape(template.id)}">Xóa</button></div>
-      </article>`).join('') : '<div class="wr-empty"><span aria-hidden="true">📝</span><b>Chưa có mẫu báo cáo nào</b><small>Bấm "Tạo mẫu mới" để bắt đầu.</small></div>'}`;
-    panel.querySelector('[data-new-template]').onclick = () => editTemplate(null);
+    // Friendly card grid: one soft card per template, coloured frequency tile, pill metadata, avatar stack of recipients.
+    const frequencyInfo = { daily: ['Ngày', '☀️'], weekly: ['Tuần', '🗓️'], monthly: ['Tháng', '📆'] };
+    const avatarTones = ['green', 'blue', 'violet', 'orange', 'pink', 'teal'];
+    const initials = (name) => String(name || '?').trim().split(/\s+/).slice(-2).map((part) => part.charAt(0)).join('').toUpperCase();
+    const toneOf = (name) => avatarTones[[...String(name)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % avatarTones.length];
+    const templateCard = (template) => {
+      const frequency = frequencyInfo[template.schedule?.frequency] ? template.schedule.frequency : 'daily';
+      const [frequencyName, frequencyIcon] = frequencyInfo[frequency];
+      const targets = [
+        ...template.targets.departmentIds.map((id) => ['dept', '🏢', departmentName(id)]),
+        ...template.targets.positionIds.map((id) => ['position', '👤', positionName(id)]),
+        ...template.targets.userIds.map((id) => ['user', '🙋', userName(id)]),
+      ];
+      const recipients = template.recipients;
+      const faces = recipients.slice(0, 4).map((name) => `<span class="wr-face is-${toneOf(name)}" title="${escape(name)}">${escape(initials(name))}</span>`).join('');
+      return `<article class="wr-tpl-card is-${frequency}">
+        <header class="wr-tpl-top">
+          <span class="wr-tpl-badge" aria-hidden="true"><span>${frequencyIcon}</span></span>
+          <div class="wr-tpl-actions">
+            <button type="button" class="wr-tpl-edit" data-edit-template="${escape(template.id)}" title="Sửa mẫu" aria-label="Sửa mẫu ${escape(template.name)}">✏️</button>
+            <button type="button" class="is-danger" data-delete-template="${escape(template.id)}" aria-label="Xóa mẫu ${escape(template.name)}">Xóa</button>
+          </div>
+        </header>
+        <div class="wr-tpl-heading">
+          <span class="wr-tpl-freq">Báo cáo ${frequencyName.toLowerCase()}</span>
+          <h3 title="${escape(template.name)}">${escape(template.name)}</h3>
+        </div>
+        <p class="wr-tpl-schedule" title="${escape(scheduleText(template.schedule))}">${escape(scheduleText(template.schedule))}</p>
+        <div class="wr-tpl-pills">
+          <span>⏰ Hạn ${escape(template.deadline)}</span>
+          <span>📝 ${template.items.length} mục</span>
+          ${template.kpi ? '<span class="is-kpi">📈 KPI</span>' : ''}
+          ${template.requireBeforeCheckout ? '<span class="is-lock">🔒 Chặn check-out</span>' : ''}
+        </div>
+        ${targets.length ? `<div class="wr-tpl-targets"><span class="wr-tpl-label">Áp dụng cho</span>${targets.slice(0, 2).map(([kind, icon, label]) => `<span class="wr-tpl-target is-${kind}" title="${escape(label)}">${icon} ${escape(label)}</span>`).join('')}${targets.length > 2 ? `<span class="wr-tpl-target is-more" title="${escape(targets.slice(2).map(([, , label]) => label).join(', '))}">+${targets.length - 2}</span>` : ''}</div>` : ''}
+        <footer class="wr-tpl-foot${recipients.length ? '' : ' is-empty'}">
+          ${recipients.length
+            ? `<span class="wr-faces">${faces}${recipients.length > 4 ? `<span class="wr-face is-more">+${recipients.length - 4}</span>` : ''}</span><span class="wr-tpl-people" title="${escape(recipients.join(', '))}"><b>${recipients.length} người nhận</b><small>${escape(recipients.join(', '))}</small></span>`
+            : '<span class="wr-tpl-people"><b>⚠️ Chưa có ai nhận mẫu này</b><small>Xếp nhân viên vào phòng ban / vị trí đã chọn, hoặc chọn nhân viên cụ thể.</small></span>'}
+        </footer>
+      </article>`;
+    };
+    panel.innerHTML = `<div class="wr-templates-head"><div class="wr-tpl-intro"><h2>Danh sách mẫu ${templates.length ? `<span class="wr-tpl-count">${templates.length}</span>` : ''}</h2><p>Mỗi mẫu có lịch nộp riêng và áp dụng cho phòng ban, vị trí hoặc nhân viên được chọn.</p></div><button type="button" class="wr-primary wr-tpl-create" data-new-template><span aria-hidden="true">＋</span> Tạo mẫu mới</button></div>
+      ${templates.length ? `<div class="wr-tpl-grid">${templates.map(templateCard).join('')}<button type="button" class="wr-tpl-add" data-new-template><span aria-hidden="true">＋</span><b>Tạo mẫu mới</b><small>Ngày, tuần hoặc tháng</small></button></div>` : '<div class="wr-empty"><span aria-hidden="true">📝</span><b>Chưa có mẫu báo cáo nào</b><small>Bấm "Tạo mẫu mới" để bắt đầu.</small></div>'}`;
+    panel.querySelectorAll('[data-new-template]').forEach((button) => { button.onclick = () => editTemplate(null); });
     panel.querySelectorAll('[data-edit-template]').forEach((button) => { button.onclick = () => editTemplate(templates.find((item) => item.id === button.dataset.editTemplate)); });
     panel.querySelectorAll('[data-delete-template]').forEach((button) => {
       button.onclick = async () => {

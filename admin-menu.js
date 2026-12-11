@@ -920,16 +920,51 @@ if (sidebarScroll) {
     }
   });
   // Giữ vị trí cuộn của menu khi chuyển trang (menu được dựng lại ở mỗi trang).
+  // The menu grows after load (role/feature items appear once /api/me answers), so a scrollTop restored at once gets
+  // clamped by the browser. Instead the clicked item is kept at the same height on screen: the position is re-applied
+  // whenever the menu's size changes, until the user scrolls it. Only user scrolls and clicks are saved, never clamps.
   const sidebarScrollKey = 'gusa-sidebar-scroll';
-  const restoreSidebarScroll = () => {
-    const saved = Number(sessionStorage.getItem(sidebarScrollKey));
-    if (Number.isFinite(saved) && sessionStorage.getItem(sidebarScrollKey) !== null) sidebarScroll.scrollTop = saved;
-    else sidebarScroll.querySelector('.menu-item.is-active')?.scrollIntoView({ block: 'nearest' });
+  const sidebarAnchorKey = 'gusa-sidebar-anchor';
+  const viewportTop = () => sidebarScroll.getBoundingClientRect().top;
+  let anchor = null;
+  try { anchor = JSON.parse(sessionStorage.getItem(sidebarAnchorKey) || 'null'); } catch { anchor = null; }
+  const savedTop = Number(sessionStorage.getItem(sidebarScrollKey));
+  let userMovedSidebar = false;
+  const anchorItem = () => sidebarScroll.querySelector('.menu-item.is-active')
+    || (anchor?.href ? [...sidebarScroll.querySelectorAll('.menu-item')].find((item) => item.getAttribute('href') === anchor.href) : null);
+  const placeSidebar = () => {
+    if (userMovedSidebar) return;
+    const item = anchorItem();
+    const visible = item && !item.hidden && item.offsetParent !== null;
+    if (visible && anchor && Number.isFinite(anchor.offset)) {
+      sidebarScroll.scrollTop += (item.getBoundingClientRect().top - viewportTop()) - anchor.offset;
+    } else if (Number.isFinite(savedTop) && sessionStorage.getItem(sidebarScrollKey) !== null) {
+      sidebarScroll.scrollTop = savedTop;
+    } else if (visible) {
+      item.scrollIntoView({ block: 'nearest' });
+    }
   };
   const saveSidebarScroll = () => sessionStorage.setItem(sidebarScrollKey, String(Math.round(sidebarScroll.scrollTop)));
-  restoreSidebarScroll();
-  sidebarScroll.addEventListener('scroll', saveSidebarScroll, { passive: true });
-  window.addEventListener('pagehide', saveSidebarScroll);
+  placeSidebar();
+  requestAnimationFrame(placeSidebar);
+  // Re-place while the menu is still filling in (items shown/hidden, badges, fonts), for a few seconds at most.
+  const sidebarResize = new ResizeObserver(placeSidebar);
+  [...sidebarScroll.children].forEach((child) => sidebarResize.observe(child));
+  const sidebarMutations = new MutationObserver(placeSidebar);
+  sidebarMutations.observe(sidebarScroll, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
+  const stopPlacing = () => { sidebarResize.disconnect(); sidebarMutations.disconnect(); };
+  setTimeout(stopPlacing, 6000);
+  const markUserScroll = () => { userMovedSidebar = true; stopPlacing(); };
+  ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((type) => sidebarScroll.addEventListener(type, markUserScroll, { passive: true }));
+  sidebarScroll.addEventListener('scroll', () => { if (userMovedSidebar) saveSidebarScroll(); }, { passive: true });
+  // Clicking a menu item remembers where it sits on screen, so the next page can put it back there.
+  sidebarScroll.addEventListener('click', (event) => {
+    const item = event.target.closest('.menu-item[href]');
+    if (!item) return;
+    sessionStorage.setItem(sidebarAnchorKey, JSON.stringify({ href: item.getAttribute('href'), offset: Math.round(item.getBoundingClientRect().top - viewportTop()) }));
+    saveSidebarScroll();
+  });
+  window.addEventListener('pagehide', () => { if (userMovedSidebar) saveSidebarScroll(); });
 
   fetch('/api/me', { cache: 'no-store' })
     .then((response) => {
