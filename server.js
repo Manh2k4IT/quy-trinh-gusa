@@ -1005,12 +1005,12 @@ function isProposalReviewer(user, proposal) {
   return false;
 }
 
-// Who may approve or reject a pending proposal. Admin/CEO decide personnel proposals only once they reach them:
-// forwarded by HCNS, sent by HCNS, or with no HCNS / chief accountant to review them. HCNS only the ones waiting for HCNS.
+// Who may approve or reject a pending proposal. Admin/CEO may decide any personnel proposal, even one still waiting for HCNS
+// (they are only notified once HCNS forwards it); HCNS only the ones waiting for HCNS.
 function canDecideProposal(user, proposal) {
   if (!user || user.status !== "active" || proposal.status !== "pending") return false;
   if (proposal.type === "payment") return isTopManagement(user) && getPaymentFlow(proposal) === "ceo" && getPaymentStage(proposal) === "management";
-  if (isTopManagement(user)) return needsManagementReview(proposal);
+  if (isTopManagement(user)) return true;
   if (user.role === "accountant") return isAccountingTeamProposal(proposal);
   return user.role === "hr" && needsHrReview(proposal);
 }
