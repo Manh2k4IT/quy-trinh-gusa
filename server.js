@@ -2459,11 +2459,14 @@ async function cancelProposal(req, res, proposalId) {
 
 function deleteProposal(req, res, proposalId) {
   const currentUser = getCurrentUser(req);
-  if (!currentUser || currentUser.status !== "active" || !isManagementUser(currentUser)) return send(res, 403, "Chỉ Admin/CEO được xóa đề xuất.");
+  // Admin/CEO/HCNS xóa được mọi đề xuất; Kế toán trưởng xóa được đề xuất thanh toán.
+  const isAccountant = currentUser?.role === "accountant";
+  if (!currentUser || currentUser.status !== "active" || !(isManagementUser(currentUser) || isAccountant)) return send(res, 403, "Chỉ Admin/CEO và Kế toán được xóa đề xuất.");
   const proposals = getProposals();
   const proposalIndex = proposals.findIndex((item) => item.id === proposalId);
   if (proposalIndex === -1) return send(res, 404, "Không tìm thấy đề xuất.");
   const proposal = proposals[proposalIndex];
+  if (!isManagementUser(currentUser) && proposal.type !== "payment") return send(res, 403, "Kế toán chỉ xóa được đề xuất thanh toán.");
   const remainingProposals = proposals.filter((item) => item.id !== proposalId);
   fs.writeFileSync(proposalsPath, JSON.stringify(remainingProposals, null, 2));
   attachments.remove(proposal.id);

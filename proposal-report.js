@@ -70,9 +70,11 @@ const allDaysButton = document.createElement('button');
 allDaysButton.type = 'button';
 allDaysButton.className = 'report-date-clear';
 allDaysButton.textContent = 'Tất cả ngày';
-document.querySelector('.report-toolbar')?.insertBefore(dayFilter, filter);
-document.querySelector('.report-toolbar')?.insertBefore(todayButton, filter);
-document.querySelector('.report-toolbar')?.insertBefore(allDaysButton, filter);
+// Ô ngày + "Hôm nay" + "Tất cả ngày" gom thành một cụm cho gọn.
+const dateGroup = document.createElement('div');
+dateGroup.className = 'report-date-group';
+dateGroup.append(dayFilter, todayButton, allDaysButton);
+document.querySelector('.report-toolbar')?.insertBefore(dateGroup, filter);
 dayFilter.value = requestedProposalId ? '' : vietnamDateKey(new Date());
 const updateAllDaysButton = () => {
   const isSelected = !dayFilter.value;
@@ -88,10 +90,10 @@ const paymentFlowTabs = document.createElement('div');
 paymentFlowTabs.className = 'payment-flow-tabs';
 paymentFlowTabs.setAttribute('role', 'tablist');
 paymentFlowTabs.setAttribute('aria-label', 'Nguồn đề xuất thanh toán');
-paymentFlowTabs.innerHTML = '<button type="button" class="is-active" data-payment-flow-filter="ceo" role="tab" aria-selected="true">Gửi qua CEO/Admin</button><button type="button" data-payment-flow-filter="accountant" role="tab" aria-selected="false">Đề xuất trực tiếp</button>';
+paymentFlowTabs.innerHTML = '<button type="button" data-payment-flow-filter="ceo" role="tab" aria-selected="false">Gửi qua CEO/Admin</button><button type="button" class="is-active" data-payment-flow-filter="accountant" role="tab" aria-selected="true">Đề xuất trực tiếp</button>';
 paymentFlowTabs.hidden = true;
 document.querySelector('.report-toolbar')?.prepend(paymentFlowTabs);
-let selectedPaymentFlow = 'ceo';
+let selectedPaymentFlow = 'accountant';
 // Plan report: all plans, the ones this viewer has not marked as seen yet, and the seen ones (picked from the summary cards).
 let seenFilter = 'all';
 async function markSeen(button) {
@@ -504,7 +506,7 @@ function render() {
     const reasonLabel = proposal.category ? 'Ghi chú' : 'Lý do';
     const attachmentUrl = proposal.paymentFileData || proposal.evidenceFileData || '';
     const attachmentName = proposal.paymentFileName || proposal.evidenceFileName || '';
-    const isImageAttachment = /^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(attachmentUrl);
+    const isImageAttachment = /^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(attachmentUrl) || /\.(?:png|jpe?g|gif|webp)$/i.test(attachmentName || '');
     const attachment = attachmentUrl
         ? `<section class="report-media-card"><span class="report-media-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 12.5 6.4-6.4a3 3 0 0 1 4.2 4.2l-8.5 8.5a5 5 0 0 1-7.1-7.1l8.5-8.5"/></svg>${isImageAttachment ? 'Hình ảnh đính kèm' : 'Tệp đính kèm'}</span><div class="report-media-body">${isImageAttachment ? `<img class="report-media-preview" src="${escapeHtml(attachmentUrl)}" alt="" />` : '<span class="report-media-file-icon" aria-hidden="true">▤</span>'}<a class="report-media-action report-file" href="${escapeHtml(attachmentUrl)}"${isImageAttachment ? ' target="_blank" rel="noopener"' : ` download="${escapeHtml(attachmentName || 'tep-dinh-kem')}"`}>${isImageAttachment ? 'Xem ảnh' : escapeHtml(attachmentName || 'Tải tệp')}</a></div></section>`
         : '';
@@ -521,7 +523,7 @@ function render() {
         : '';
     const mediaItems = [planPreview, attachment, proof, location].filter(Boolean).join('');
     const media = mediaItems ? `<div class="report-media-list">${mediaItems}</div>` : '';
-    const deleteAction = canManage
+    const deleteAction = canManage || (viewerRole === 'accountant' && isPayment)
         ? `<button class="report-delete-button" type="button" data-delete-proposal="${proposalId}" aria-label="Xóa đề xuất của ${userName}" title="Xóa đề xuất">×</button>`
       : '';
     return `<article class="report-item ${isPayment ? 'is-payment' : 'is-general'}${isPlan ? ' has-plan-preview' : ''}" data-proposal-id="${proposalId}">
@@ -603,7 +605,29 @@ function renderPagination(totalPages, totalItems) {
   pagination.append(createPageButton('Sau', currentPage + 1, currentPage === totalPages));
 }
 
+// Số đỏ trên tab nguồn đề xuất: số đề xuất thanh toán đang chờ kế toán xử lý ở từng nguồn.
+function renderPaymentFlowBadges() {
+  paymentFlowTabs.querySelectorAll('[data-payment-flow-filter]').forEach((tab) => {
+    const flow = tab.dataset.paymentFlowFilter;
+    const count = proposals.filter((proposal) => {
+      const proposalFlow = proposal.paymentFlow || 'ceo';
+      const stage = proposal.paymentStage || (proposalFlow === 'accountant' ? 'accounting' : 'management');
+      return proposal.type === 'payment' && proposal.status === 'pending' && stage === 'accounting' && proposalFlow === flow;
+    }).length;
+    let badge = tab.querySelector('.payment-flow-badge');
+    if (!count) { badge?.remove(); return; }
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'payment-flow-badge';
+      tab.append(badge);
+    }
+    badge.textContent = count > 99 ? '99+' : String(count);
+    badge.setAttribute('aria-label', `${count} đề xuất chờ xử lý`);
+  });
+}
+
 function renderSummary() {
+  renderPaymentFlowBadges();
   const reportProposals = proposals.filter((proposal) => {
     const matchesType = matchesReportType(proposal);
     const matchesPaymentFlow = !isPaymentReport || (proposal.paymentFlow || 'ceo') === selectedPaymentFlow;
