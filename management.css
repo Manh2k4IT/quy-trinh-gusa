@@ -4888,7 +4888,7 @@ body[data-theme="dark"] .notification-badge { border-color: #182536; }
 .member-profile-heading .profile-detail-grid .profile-detail-wide .profile-description-list { display: grid; gap: 0.45rem; text-align: left; }
 /* Menu trái trên máy tính: chữ lớn hơn, dễ đọc. */
 @media (min-width: 761px) {
-  .sidebar { width: 240px; flex-basis: 240px; }
+  .sidebar { width: 276px; flex-basis: 276px; }
   .app-shell.is-collapsed .sidebar { width: 70px; flex-basis: 70px; }
   .menu-label { font-size: 0.75rem; letter-spacing: 0.08em; }
   .menu-item { min-height: 44px; gap: 0.8rem; font-size: 0.94rem; font-weight: 600; }
@@ -4927,7 +4927,7 @@ body[data-theme="dark"] .sidebar .menu-item.is-active::before { background: #8bb
 body[data-theme="dark"] .sidebar .menu-item.is-active .menu-icon { color: #fff; }
 /* Mục menu dạng dải vuông tràn hết chiều ngang (máy tính). */
 @media (min-width: 761px) {
-  .sidebar .menu-item { margin: 0 -0.5rem; padding-left: 1.25rem; border-radius: 0; }
+  .sidebar .menu-item { margin: 0 -0.5rem; padding-left: 1rem; border-radius: 0; }
   .app-shell.is-collapsed .sidebar .menu-item { padding-left: 0; }
   .sidebar .menu-item.is-active::before { top: 0; bottom: 0; left: 0; width: 4px; border-radius: 0; }
 }
