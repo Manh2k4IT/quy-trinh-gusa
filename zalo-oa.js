@@ -25,6 +25,8 @@ function createZaloClient({ env = process.env, dataDirectory, fetchImpl = fetch,
   const paymentGroupId = String(env.ZALO_PAYMENT_GROUP_ID || "").trim() || groupId;
   const approvedGroupId = String(env.ZALO_APPROVED_GROUP_ID || "").trim();
   const productionGroupId = String(env.ZALO_PRODUCTION_GROUP_ID || "").trim();
+  // Group for personnel proposals HCNS forwards to the CEO; nothing is sent when empty.
+  const ceoGroupId = String(env.ZALO_CEO_GROUP_ID || "").trim();
   const encryptionKey = String(env.ZALO_TOKEN_ENCRYPTION_KEY || "");
   let refreshPromise;
   let lastError = null;
@@ -33,7 +35,7 @@ function createZaloClient({ env = process.env, dataDirectory, fetchImpl = fetch,
   const missingGroupWarned = new Set();
 
   function isConfigured() {
-    return Boolean((groupId || paymentGroupId || approvedGroupId || productionGroupId || Object.keys(userIdMap).length) && env.ZALO_APP_ID && env.ZALO_APP_SECRET && encryptionKey.length >= 32);
+    return Boolean((groupId || paymentGroupId || approvedGroupId || productionGroupId || ceoGroupId || Object.keys(userIdMap).length) && env.ZALO_APP_ID && env.ZALO_APP_SECRET && encryptionKey.length >= 32);
   }
 
   function getTokenFile() {
@@ -218,6 +220,7 @@ function createZaloClient({ env = process.env, dataDirectory, fetchImpl = fetch,
   function resolveGroupId(kind) {
     if (kind === "approved") return approvedGroupId;
     if (kind === "production") return productionGroupId;
+    if (kind === "ceo") return ceoGroupId;
     return kind === "payment" ? paymentGroupId : groupId;
   }
 
@@ -230,7 +233,9 @@ function createZaloClient({ env = process.env, dataDirectory, fetchImpl = fetch,
           ? "ZALO_PAYMENT_GROUP_ID"
           : kind === "production"
             ? "ZALO_PRODUCTION_GROUP_ID"
-            : "ZALO_GROUP_ID";
+            : kind === "ceo"
+              ? "ZALO_CEO_GROUP_ID"
+              : "ZALO_GROUP_ID";
       if (!missingGroupWarned.has(configurationKey)) {
         logger.warn(`Zalo GMF delivery skipped: configure ${configurationKey}.`);
         missingGroupWarned.add(configurationKey);

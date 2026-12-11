@@ -999,11 +999,12 @@ function isProposalReviewer(user, proposal) {
   return false;
 }
 
-// Who may approve or reject a pending proposal. Admin/CEO may still decide any personnel proposal; HCNS only the ones waiting for HCNS.
+// Who may approve or reject a pending proposal. Admin/CEO decide personnel proposals only once they reach them:
+// forwarded by HCNS, sent by HCNS, or with no HCNS / chief accountant to review them. HCNS only the ones waiting for HCNS.
 function canDecideProposal(user, proposal) {
   if (!user || user.status !== "active" || proposal.status !== "pending") return false;
   if (proposal.type === "payment") return isTopManagement(user) && getPaymentFlow(proposal) === "ceo" && getPaymentStage(proposal) === "management";
-  if (isTopManagement(user)) return true;
+  if (isTopManagement(user)) return needsManagementReview(proposal);
   if (user.role === "accountant") return isAccountingTeamProposal(proposal);
   return user.role === "hr" && needsHrReview(proposal);
 }
@@ -2090,9 +2091,9 @@ function getProposalZaloMessage(proposal, { outcome = false, managementApproval 
   return `Có ${subject} mới từ ${proposal.userName || "nhân viên"}.\n${details}\nNgười duyệt: ${reviewer}.\nMở Gusa để xem và xử lý: ${url}`;
 }
 
-async function sendZaloProposalImages(proposal, { approved = false } = {}) {
+async function sendZaloProposalImages(proposal, { approved = false, kind = "" } = {}) {
   const name = proposal.userName || "nhân viên";
-  const groupOptions = { kind: approved ? "approved" : proposal.type === "payment" ? "payment" : "general" };
+  const groupOptions = { kind: kind || (approved ? "approved" : proposal.type === "payment" ? "payment" : "general") };
   try {
     const pages = await renderProposalPages(proposal);
     if (!pages.length) console.warn(`Zalo document image skipped for proposal ${proposal.id}: no page rendered within 1MB.`);
@@ -2290,6 +2291,25 @@ sendProductionDeliveryReminders();
 setInterval(sendProductionDeliveryReminders, 5 * 60 * 1000).unref();
 setInterval(() => { try { submitExpiredPlans(); } catch (error) { console.error("Plan auto-submit failed:", error.message); } }, 5 * 60 * 1000).unref();
 
+// Posts a proposal HCNS forwarded to the CEO, with its document images, to the ZALO_CEO_GROUP_ID group.
+async function sendZaloForwardedToCeo(proposal, forwardedBy) {
+  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
+  const date = proposal.dateFrom && proposal.dateTo ? `${proposal.dateFrom} đến ${proposal.dateTo}` : proposal.date || "";
+  const text = [
+    `${forwardedBy || "HCNS"} (HCNS) đã chuyển đề xuất ${proposalTypeName(proposal, typeLabels)} của ${proposal.userName || "nhân viên"} đến CEO.`,
+    date && `Ngày: ${date}`,
+    proposal.time && `Giờ: ${proposal.time}`,
+    proposal.reason && `Lý do: ${String(proposal.reason).slice(0, 500)}`,
+    "Người duyệt: Admin/CEO.",
+    `Mở Gusa để xem và xử lý: ${getProposalReviewUrl(proposal)}`,
+  ].filter(Boolean).join("\n");
+  try {
+    if (await zaloClient.sendGroupMessage(text, { kind: "ceo" })) await sendZaloProposalImages(proposal, { kind: "ceo" });
+  } catch (error) {
+    console.error("Zalo forwarded-to-CEO group notification failed:", error.message);
+  }
+}
+
 async function sendZaloApprovedToGroup(proposal) {
   const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
   const text = `Đề xuất ${proposalTypeName(proposal, typeLabels)} của ${proposal.userName || "nhân viên"} đã được duyệt.\nXem trên Gusa: ${getProposalReviewUrl(proposal)}`;
@@ -2414,6 +2434,7 @@ async function updateProposalStatus(req, res) {
     fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
     publishProposalEvent(proposal);
     sendProposalCreatedPush(proposal).catch((error) => console.error("Proposal forward-to-CEO push failed:", error));
+    sendZaloForwardedToCeo(proposal, currentUser.name || currentUser.email).catch(() => {});
     return sendJson(res, 200, { proposal: attachments.withUrls(proposal), forwardedToCeo: true });
   } else {
     if (proposal.status !== "pending") return send(res, 409, "Đề xuất này đã được xử lý.");
