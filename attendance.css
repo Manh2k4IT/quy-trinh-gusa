@@ -861,3 +861,25 @@ body[data-theme="dark"] .online-filter-inputs input, body[data-theme="dark"] .on
 	.online-filter-inputs label { flex: 1 1 auto; }
 	.online-filter-inputs input { flex: 1 1 auto; min-width: 0; }
 }
+
+/* Approved leave on an upcoming day: faded, not counted until the day comes */
+.attendance-day.attendance-day-upcoming-leave { color: #c4566a; background: repeating-linear-gradient(135deg, #fff5f6 0 5px, #fdeaed 5px 10px); box-shadow: inset 0 0 0 1px rgba(214, 90, 104, .28); opacity: .85; }
+.attendance-day-upcoming-leave.is-half { background: linear-gradient(135deg, #fdeaed 50%, #fff 50%); }
+.attendance-upcoming-label { display: block; font-size: .5rem; line-height: 1.05; font-weight: 800; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.legend-dot.is-upcoming-leave { background: repeating-linear-gradient(135deg, #fde4e7 0 3px, #f3a5b0 3px 5px); box-shadow: inset 0 0 0 1px #e58c99; }
+body[data-theme="dark"] .attendance-day.attendance-day-upcoming-leave { color: #f2a3ae; background: repeating-linear-gradient(135deg, #3a2a2f 0 5px, #33262a 5px 10px); box-shadow: inset 0 0 0 1px rgba(242, 163, 174, .3); }
+body[data-theme="dark"] .attendance-day-upcoming-leave.is-half { background: linear-gradient(135deg, #3a2a2f 50%, #2d323a 50%); }
+
+/* Tổng quan nhân sự: compact header – no hero background or illustration */
+body.is-attendance-overview .attendance-heading.attendance-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.25rem; min-height: 0; padding: .35rem .25rem 1rem; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+body.is-attendance-overview .attendance-heading.attendance-heading::before, body.is-attendance-overview .attendance-heading.attendance-heading::after { content: none; display: none; }
+body.is-attendance-overview .attendance-heading.attendance-heading h1 { max-width: none; margin-top: .45rem; font-size: 1.9rem; line-height: 1.15; white-space: nowrap; }
+body.is-attendance-overview .attendance-heading.attendance-heading p { max-width: none; margin-top: .3rem; }
+body.is-attendance-overview .attendance-heading.attendance-heading .attendance-month { width: 260px; margin: 0; align-self: center; }
+@media (max-width: 760px) {
+	body.is-attendance-overview .attendance-heading.attendance-heading { padding: .2rem 0 .8rem; }
+	body.is-attendance-overview .attendance-heading.attendance-heading h1 { font-size: 1.55rem; max-width: none; }
+	body.is-attendance-overview .attendance-heading.attendance-heading p { max-width: none; font-size: .8rem; }
+	body.is-attendance-overview .attendance-heading.attendance-heading .attendance-month { width: 100%; }
+	body.is-attendance-overview .attendance-heading.attendance-heading .attendance-month select { font-size: .85rem; }
+}

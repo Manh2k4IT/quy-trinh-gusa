@@ -10,6 +10,7 @@ const adminMenuLabel = document.querySelector('[data-admin-menu-label]');
 const list = document.querySelector('[data-attendance-overview]');
 const legend = document.querySelector('.attendance-legend');
 if (legend && !legend.querySelector('.is-unauthorized-leave')) legend.insertAdjacentHTML('beforeend', '<span><i class="legend-dot is-unauthorized-leave"></i>Nghỉ không phép</span>');
+if (legend && !legend.querySelector('.is-upcoming-leave')) legend.insertAdjacentHTML('beforeend', '<span><i class="legend-dot is-upcoming-leave"></i>Sắp nghỉ (đã duyệt, chưa tính công)</span>');
 if (legend && !legend.querySelector('.is-other')) legend.insertAdjacentHTML('beforeend', '<span><i class="legend-dot is-other"></i>Đề xuất khác (công tác…)</span>');
 // Statuses an approved proposal (or an admin) sets for the whole day.
 const dayStatuses = ['leave', 'online', 'unauthorized-leave', 'other'];
@@ -397,15 +398,6 @@ if (!reportMode) {
 	const heading = document.querySelector('.attendance-heading');
 	const headingCopy = heading?.firstElementChild;
 	headingCopy?.classList.add('attendance-overview-heading-copy');
-	const motto = document.createElement('p');
-	motto.className = 'attendance-overview-motto';
-	motto.innerHTML = 'Cùng xây dựng<br>một đội ngũ vững mạnh<span>♡</span>';
-	heading?.append(motto);
-	const headingArt = document.createElement('div');
-	headingArt.className = 'late-report-illustration overview-hero-illustration';
-	headingArt.setAttribute('aria-hidden', 'true');
-	headingArt.innerHTML = '<span class="late-report-ground"></span><span class="late-report-plant"><i></i><i></i><i></i><b></b></span><span class="late-report-calendar"><i class="calendar-ring"></i><i class="calendar-ring"></i><i class="calendar-ring"></i><i class="calendar-ring"></i><i class="calendar-ring"></i><i class="calendar-ring"></i><span class="late-report-calendar-grid"><i></i><i></i><i></i><i></i><i></i><i></i></span><b>✓</b></span><span class="late-report-rays"><i></i><i></i><i></i></span>';
-	heading?.append(headingArt);
 	const monthLabel = document.querySelector('.attendance-month');
 	monthLabel?.childNodes.forEach((node) => { if (node.nodeType === Node.TEXT_NODE) node.remove(); });
 	monthLabel?.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M7.5 3.5v3M16.5 3.5v3M3.5 9h17M8 13h2m4 0h2"/></svg>');
@@ -471,8 +463,18 @@ function applySpecialAttendanceStatuses(usersToRender = users) {
 		if (!user) return;
 		for (const [date, record] of Object.entries(user.records || {})) {
 			const dateObject = new Date(`${date}T00:00:00`);
-			// An approved proposal for an upcoming day is kept, but it is only shown (and counted) once that day comes.
-			if (date > today) continue;
+			// An approved leave for an upcoming day is shown as a faded "Sắp nghỉ" cell; it is only counted once that day comes.
+			if (date > today) {
+				const halfDay = ['half-day-morning', 'half-day-afternoon'].includes(record.attendanceType);
+				if (!date.startsWith(monthSelect.value) || (record.status !== 'leave' && !halfDay)) continue;
+				const cell = row.children[2 + dateObject.getDate() - 1];
+				if (!cell) continue;
+				const label = escapeReportText(`Sắp nghỉ: ${halfDay ? (record.attendanceType === 'half-day-morning' ? 'nghỉ buổi sáng' : 'nghỉ buổi chiều') : 'nghỉ phép cả ngày'} (đã duyệt, chưa tính công)`);
+				cell.className = `attendance-day attendance-day-future attendance-day-upcoming-leave${halfDay ? ' is-half' : ''}`;
+				cell.title = label;
+				cell.innerHTML = `<span class="attendance-upcoming-label" aria-label="${label}">Sắp<br>nghỉ</span>`;
+				continue;
+			}
 			if (!date.startsWith(monthSelect.value) || (!dayStatuses.includes(record.status) && record.workMode !== 'online' && !['half-day-morning', 'half-day-afternoon'].includes(record.attendanceType))) continue;
 			if (record.checkIn && !record.checkOut && !record.halfDayApproved && !dayStatuses.includes(record.status)) continue;
 			if (record.checkIn && record.checkOut && record.workMode === 'online' && !['leave', 'unauthorized-leave', 'other'].includes(record.status) && !['half-day-morning', 'half-day-afternoon'].includes(record.attendanceType)) continue;
