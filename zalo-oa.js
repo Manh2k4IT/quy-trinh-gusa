@@ -27,8 +27,8 @@ function createZaloClient({ env = process.env, dataDirectory, fetchImpl = fetch,
   const productionGroupId = String(env.ZALO_PRODUCTION_GROUP_ID || "").trim();
   // Group for personnel proposals HCNS forwards to the CEO; nothing is sent when empty.
   const ceoGroupId = String(env.ZALO_CEO_GROUP_ID || "").trim();
-  // Group for submitted weekly work plans; nothing is sent when empty.
-  const planGroupId = String(env.ZALO_PLAN_GROUP_ID || "").trim();
+  // Group for submitted weekly work plans; falls back to the personnel-proposal group (ZALO_GROUP_ID) when empty.
+  const planGroupId = String(env.ZALO_PLAN_GROUP_ID || "").trim() || groupId;
   const encryptionKey = String(env.ZALO_TOKEN_ENCRYPTION_KEY || "");
   let refreshPromise;
   let lastError = null;
