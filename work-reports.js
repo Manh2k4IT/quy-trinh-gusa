@@ -599,7 +599,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
       if (req.method === "POST" && pathname === "/api/work-reports") return await submitReport(req, res, user), true;
       if (req.method === "GET" && pathname === "/api/work-reports/history") return sendJson(res, 200, { rows: history(user) }), true;
       if (req.method === "POST" && pathname === "/api/work-reports/kpi/approval") {
-        if (!manager) return send(res, 403, "Chỉ Admin/CEO được duyệt KPI."), true;
+        if (!manager) return send(res, 403, "Chỉ Admin, CEO và Quản lý cấp 1 được duyệt KPI."), true;
         const payload = await readBody(req, 8 * 1024);
         const person = users.get(String(payload.userId || ""));
         const template = getTemplates().find((item) => item.id === payload.templateId && item.kpi);
@@ -643,7 +643,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
         return true;
       }
 
-      if (!manager) return send(res, 403, "Chỉ Admin/CEO được quản lý báo cáo công việc."), true;
+      if (!manager) return send(res, 403, "Chỉ Admin, CEO và Quản lý cấp 1 được quản lý báo cáo công việc."), true;
       const people = () => activeUsers().map((item) => ({ id: getUserKey(item), name: item.name || item.email, email: item.email, picture: item.picture || "" }));
       if (req.method === "GET" && pathname === "/api/work-reports/templates") {
         const structure = getStructure();

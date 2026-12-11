@@ -292,6 +292,11 @@ function saveUsers() {
   fs.writeFileSync(usersPath, JSON.stringify(Object.fromEntries(users), null, 2));
 }
 
+// Khu MVGSM (Bảng MVGSM tổng, Quản lý báo cáo, Mẫu báo cáo, Theo dõi tiến độ): chỉ Admin, CEO và Quản lý cấp 1.
+function isMvgsmUser(user) {
+  return ["admin", "ceo", "manager"].includes(user?.role);
+}
+
 function isManagementUser(user) {
   // HCNS (hr) manages the company alongside Admin and CEO.
   return user?.role === "admin" || user?.role === "ceo" || user?.role === "hr";
@@ -637,10 +642,20 @@ function serveStatic(req, res) {
   if (!needsRewrite) {
     return fs.stat(filePath, (statError, stats) => {
       if (statError || !stats.isFile()) return send(res, 404, "Not found");
+      // Bộ nhớ đệm trình duyệt: file có ?v=... (đổi số mỗi lần sửa) giữ 30 ngày, khỏi tải lại mỗi trang;
+      // file không có số phiên bản thì hỏi lại máy chủ bằng ETag — chưa đổi thì chỉ trả 304, không gửi lại nội dung.
+      const versioned = new URL(req.url, "http://localhost").searchParams.has("v");
+      const etag = `W/"${stats.size.toString(36)}-${Math.floor(stats.mtimeMs).toString(36)}"`;
+      const cacheControl = versioned ? "public, max-age=2592000, immutable" : "no-cache";
+      if (!versioned && req.headers["if-none-match"] === etag) {
+        res.writeHead(304, { ETag: etag, "Cache-Control": cacheControl });
+        return res.end();
+      }
       res.writeHead(200, {
         "Content-Type": mimeTypes[streamedExtension] || "application/octet-stream",
         "Content-Length": stats.size,
-        "Cache-Control": "no-store, max-age=0",
+        "Cache-Control": cacheControl,
+        ETag: etag,
       });
       const stream = fs.createReadStream(filePath);
       stream.on("error", () => res.destroy());
@@ -2237,8 +2252,8 @@ const kpiPercentFor = (userId, month) => {
 };
 const cashVouchers = createCashVouchers({ dataPath, getCurrentUser, isManagementUser, sendJson, send });
 const salaries = createSalaries({ dataPath, users, getCurrentUser, isManagementUser, sendJson, send, currentMonth: () => getLocalDateKey().slice(0, 7), kpiPercentFor });
-const workReports = createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, sendJson, send, getUserKey: getAttendanceUserKey, getLocalDateKey, getLocalMinutes, notify: sendUserNotification });
-const mvgsm = createMvgsm({ dataPath, users, getUserKey: getAttendanceUserKey, getCurrentUser, isManagementUser, sendJson, send, workReports });
+const workReports = createWorkReports({ dataPath, users, getCurrentUser, isManagementUser: isMvgsmUser, sendJson, send, getUserKey: getAttendanceUserKey, getLocalDateKey, getLocalMinutes, notify: sendUserNotification });
+const mvgsm = createMvgsm({ dataPath, users, getUserKey: getAttendanceUserKey, getCurrentUser, isManagementUser: isMvgsmUser, sendJson, send, workReports });
 const documents = createDocuments({ dataPath, getCurrentUser, isManagementUser, sendJson, send, getUserKey: getAttendanceUserKey });
 // Reminds people who have not submitted a work report due today, an hour before its deadline.
 setInterval(() => { workReports.sendReminders().catch((error) => console.error("Work report reminders failed:", error.message)); }, 5 * 60 * 1000).unref();
@@ -3202,6 +3217,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && hiddenFeatureForPage(req.url) && !isManagementUser(getCurrentUser(req))) return redirect(res, "/organization-chart.html");
     if (["/cash-flow.html", "/cash-flow-report.html", "/cash-flow-daily.html"].includes(req.url.split("?")[0]) && !allowLocalDevAccess && !cashVouchers.cashFlowRoles.includes(getCurrentUser(req)?.role)) return redirect(res, getCurrentUser(req) ? "/organization-chart.html" : "/");
+    if (["/mvgsm.html", "/work-report-manage.html", "/work-progress.html"].includes(req.url.split("?")[0]) && !allowLocalDevAccess && !isMvgsmUser(getCurrentUser(req))) return redirect(res, getCurrentUser(req) ? "/organization-chart.html" : "/");
     if (req.url.split("?")[0] === "/salary.html" && !isManagementUser(getCurrentUser(req))) return redirect(res, getCurrentUser(req) ? "/organization-chart.html" : "/");
     serveStatic(req, res);
   } catch (error) {

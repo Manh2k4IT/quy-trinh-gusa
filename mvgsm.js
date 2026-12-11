@@ -1,7 +1,7 @@
 // Bảng MVGSM tổng: quản lý điền khung mục tiêu theo tháng (mục tiêu, chiến lược, hành động, người phụ trách,
 // mục tiêu tháng và từng tuần). Khi lưu, mỗi người phụ trách nhận một "Báo cáo tuần MVGSM" để tự nhập kết quả;
 // kết quả họ nộp được cộng ngược về bảng theo từng tuần.
-// Mọi tài khoản đang hoạt động được xem; Admin/CEO/HCNS được chỉnh sửa.
+// Chỉ Admin, CEO và Quản lý cấp 1 được xem và chỉnh sửa (nhân viên xem việc của mình ở Bảng công việc).
 const crypto = require("crypto");
 const fs = require("fs");
 
@@ -311,6 +311,7 @@ function createMvgsm({ dataPath, users, getUserKey, getCurrentUser, isManagement
       if (sheet && !sheetPattern.test(sheet)) return send(res, 400, "Trang không hợp lệ."), true;
       const month = url.searchParams.get("month");
       if (month !== null && !monthPattern.test(month)) return send(res, 400, "Tháng không hợp lệ."), true;
+      if (!canEdit(user)) return send(res, 403, "Chỉ Admin, CEO và Quản lý cấp 1 được xem Bảng MVGSM."), true;
       if (req.method === "GET") {
         const shown = month || months[months.length - 1] || new Date(now()).toISOString().slice(0, 7);
         const sheets = sheetsOf(boards, shown);
@@ -326,7 +327,7 @@ function createMvgsm({ dataPath, users, getUserKey, getCurrentUser, isManagement
         }
         return sendJson(res, 200, { month: shown, sheet: shownSheet, sheets: sheets.map(({ id, name, departmentId }) => ({ id, name, departmentId })), departments: workReports.departmentList ? workReports.departmentList() : [], board: boards[sheetKey(shown, shownSheet)] || null, weeks: monthWeeks(shown), results, actionResults, submitted, months, users: people(), canEdit: canEdit(user) }), true;
       }
-      if (!canEdit(user)) return send(res, 403, "Chỉ Admin/CEO/HCNS được chỉnh sửa Bảng MVGSM."), true;
+      if (!canEdit(user)) return send(res, 403, "Chỉ Admin, CEO và Quản lý cấp 1 được chỉnh sửa Bảng MVGSM."), true;
       if (!month) return send(res, 400, "Thiếu tháng."), true;
       if (req.method === "PUT") {
         const body = await readBody(req);
