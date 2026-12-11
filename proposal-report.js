@@ -452,12 +452,11 @@ function render() {
   const visible = proposals.filter((proposal) => {
     const matchesDay = !dayFilter.value || proposalDayKey(proposal) === dayFilter.value;
     const matchesType = matchesReportType(proposal);
-    const matchesProposal = !displayedProposalId || proposal.id === displayedProposalId;
     const matchesPaymentFlow = !isPaymentReport || (proposal.paymentFlow || 'ceo') === selectedPaymentFlow;
     const matchesStatus = filter.value === 'all' || proposal.status === filter.value;
     const matchesSearch = !query || normalizeSearchText(proposal.userName).includes(query);
     const matchesSeen = !isScheduleReport || seenFilter === 'all' || (seenFilter === 'seen') === Boolean(proposal.viewerSeen);
-    return matchesDay && matchesType && matchesProposal && matchesPaymentFlow && matchesStatus && matchesSearch && matchesSeen;
+    return matchesDay && matchesType && matchesPaymentFlow && matchesStatus && matchesSearch && matchesSeen;
   }).sort((first, second) => new Date(second.createdAt || second.date) - new Date(first.createdAt || first.date));
   const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
   currentPage = Math.min(currentPage, totalPages);
@@ -687,6 +686,10 @@ async function load(showFeedback = false) {
       [...list.querySelectorAll('[data-proposal-id]')]
         .find((item) => item.dataset.proposalId === displayedProposalId)
         ?.scrollIntoView({ block: 'center' });
+      // The linked proposal is shown among the whole day's list and briefly highlighted.
+      const linkedCard = [...list.querySelectorAll('[data-proposal-id]')].find((item) => item.dataset.proposalId === displayedProposalId);
+      linkedCard?.classList.add('is-linked');
+      setTimeout(() => linkedCard?.classList.remove('is-linked'), 4000);
     }
     window.GusaReportNotifications?.markSeen(result.reportNotificationSnapshot);
     await showProposalNotification(newProposals);
