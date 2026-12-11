@@ -5804,3 +5804,6 @@ body[data-theme="dark"] .chart-presentation-board .presentation-department-icon 
   .chart-daily-quote { min-height: calc(1.45em * 4); }
   body[data-theme="dark"] .chart-daily-date { border-bottom-color: #2a3340; }
 }
+/* Ghi chú nhỏ cạnh tên mục menu, vd. "Bảng công việc (MVGSM)". */
+.menu-item .menu-note { font-size: .74em; font-weight: 700; letter-spacing: 0; opacity: .62; white-space: nowrap; }
+.app-shell.is-collapsed .menu-item .menu-note { display: none; }
