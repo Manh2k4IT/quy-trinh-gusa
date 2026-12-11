@@ -2292,11 +2292,11 @@ setInterval(sendProductionDeliveryReminders, 5 * 60 * 1000).unref();
 setInterval(() => { try { submitExpiredPlans(); } catch (error) { console.error("Plan auto-submit failed:", error.message); } }, 5 * 60 * 1000).unref();
 
 // Posts a proposal HCNS forwarded to the CEO, with its document images, to the ZALO_CEO_GROUP_ID group.
-async function sendZaloForwardedToCeo(proposal, forwardedBy) {
+async function sendZaloForwardedToCeo(proposal) {
   const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
   const date = proposal.dateFrom && proposal.dateTo ? `${proposal.dateFrom} đến ${proposal.dateTo}` : proposal.date || "";
   const text = [
-    `${forwardedBy || "HCNS"} (HCNS) đã chuyển đề xuất ${proposalTypeName(proposal, typeLabels)} của ${proposal.userName || "nhân viên"} đến CEO.`,
+    `HCNS đã chuyển đề xuất ${proposalTypeName(proposal, typeLabels)} của ${proposal.userName || "nhân viên"} đến CEO.`,
     date && `Ngày: ${date}`,
     proposal.time && `Giờ: ${proposal.time}`,
     proposal.reason && `Lý do: ${String(proposal.reason).slice(0, 500)}`,
@@ -2434,7 +2434,7 @@ async function updateProposalStatus(req, res) {
     fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
     publishProposalEvent(proposal);
     sendProposalCreatedPush(proposal).catch((error) => console.error("Proposal forward-to-CEO push failed:", error));
-    sendZaloForwardedToCeo(proposal, currentUser.name || currentUser.email).catch(() => {});
+    sendZaloForwardedToCeo(proposal).catch(() => {});
     return sendJson(res, 200, { proposal: attachments.withUrls(proposal), forwardedToCeo: true });
   } else {
     if (proposal.status !== "pending") return send(res, 409, "Đề xuất này đã được xử lý.");
