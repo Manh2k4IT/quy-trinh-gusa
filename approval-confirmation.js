@@ -8,9 +8,11 @@ function hasManagementApproval(proposal) {
     (proposal.managementReviewedAt && ['accounting', 'completed'].includes(proposal.paymentStage)));
 }
 
+// Personnel proposals approved by HCNS carry the "BP. HCNS - Đã xác nhận" stamp; everything else the general one.
 function getApprovalConfirmation(proposal) {
   if (!hasManagementApproval(proposal)) return '';
-  const image = fs.readFileSync(path.join(__dirname, 'Đã_xác_nhận-removebg-preview.png'));
+  const file = proposal.type !== 'payment' && proposal.reviewedByRole === 'hr' ? 'hcns-da-xac-nhan.png' : 'Đã_xác_nhận-removebg-preview.png';
+  const image = fs.readFileSync(path.join(__dirname, file));
   return `data:image/png;base64,${image.toString('base64')}`;
 }
 

@@ -911,6 +911,12 @@ function getProposals() {
     const light = data.map((item) => {
       const result = attachments.externalize(item);
       migrated ||= result.changed;
+      // Older decisions did not record the approver's role; the document stamp (HCNS or management) needs it.
+      const approver = result.proposal.reviewedBy && !result.proposal.reviewedByRole ? users.get(String(result.proposal.reviewedBy)) : null;
+      if (approver?.role) {
+        result.proposal.reviewedByRole = approver.role;
+        migrated = true;
+      }
       return result.proposal;
     });
     if (migrated) fs.writeFileSync(proposalsPath, JSON.stringify(light, null, 2));
@@ -2445,6 +2451,7 @@ async function updateProposalStatus(req, res) {
     proposal.status = payload.status;
     proposal.reviewedAt = now;
     proposal.reviewedBy = getAttendanceUserKey(currentUser);
+    proposal.reviewedByRole = currentUser.role;
     if (payload.status === "approved") applyApprovedLeaveToAttendance(proposal);
   }
   fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
