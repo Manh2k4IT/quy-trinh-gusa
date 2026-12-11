@@ -22,6 +22,8 @@ pagination.addEventListener('click', (event) => {
 const proposalUrl = new URLSearchParams(window.location.search);
 const requestedProposalId = proposalUrl.get('proposalId') || '';
 let displayedProposalId = requestedProposalId;
+// A proposal opened from a notification link is focused once (tab + scroll), not on every 3-second refresh.
+let linkedProposalFocused = false;
 const isPaymentReport = proposalUrl.get('type') === 'payment';
 // Leave and working-time proposals of the accounting staff, reviewed by the chief accountant.
 const isAccountingTeamReport = proposalUrl.get('type') === 'accounting-team';
@@ -653,7 +655,7 @@ async function load(showFeedback = false) {
       canReview = result.canReview === true;
       viewerRole = result.viewerRole || 'employee';
       const linkedProposal = nextProposals.find((proposal) => proposal.id === displayedProposalId);
-      if (displayedProposalId && linkedProposal?.type === 'payment') {
+      if (!linkedProposalFocused && displayedProposalId && linkedProposal?.type === 'payment') {
         selectedPaymentFlow = linkedProposal.paymentFlow || 'ceo';
         paymentFlowTabs.querySelectorAll('[data-payment-flow-filter]').forEach((button) => {
           const selected = button.dataset.paymentFlowFilter === selectedPaymentFlow;
@@ -668,7 +670,8 @@ async function load(showFeedback = false) {
     notificationInitialized = true;
     renderSummary();
     render();
-    if (displayedProposalId) {
+    if (!linkedProposalFocused && displayedProposalId && linkedProposal) {
+      linkedProposalFocused = true;
       [...list.querySelectorAll('[data-proposal-id]')]
         .find((item) => item.dataset.proposalId === displayedProposalId)
         ?.scrollIntoView({ block: 'center' });
@@ -878,6 +881,8 @@ paymentFlowTabs.addEventListener('click', (event) => {
   const selectedTab = event.target.closest('[data-payment-flow-filter]');
   if (!selectedTab) return;
   selectedPaymentFlow = selectedTab.dataset.paymentFlowFilter;
+  displayedProposalId = '';
+  linkedProposalFocused = true;
   currentPage = 1;
   paymentFlowTabs.querySelectorAll('[data-payment-flow-filter]').forEach((tab) => {
     const selected = tab === selectedTab;
