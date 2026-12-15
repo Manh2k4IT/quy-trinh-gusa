@@ -113,5 +113,8 @@
     }
   });
   refresh();
-  window.setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+  // Cập nhật khi dữ liệu đổi (kênh trực tiếp), không hỏi server theo chu kỳ.
+  document.addEventListener('gusa:live', (event) => {
+    if (!document.hidden && event.detail?.kinds?.some((kind) => ['proposals', 'attendance', 'all'].includes(kind))) refresh();
+  });
 })();

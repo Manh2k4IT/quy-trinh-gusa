@@ -482,12 +482,33 @@ function initializeSharedProposalNotifications() {
       } catch {}
     });
   }
-  setInterval(() => poll().catch(() => {}), 30000);
+  // Đề xuất mới đến qua kênh trực tiếp; chỉ cần hỏi lại sau khi kết nối bị đứt rồi nối lại.
+  document.addEventListener('gusa:live', (event) => { if (event.detail?.kinds?.includes('all')) poll().catch(() => {}); });
 }
 
 function initializeProposalApprovalNotifications() {
   if (!('EventSource' in window) || window.proposalApprovalEvents) return;
   window.proposalApprovalEvents = new EventSource('/api/proposals/events');
+  // Gom các sự kiện trực tiếp đến sát nhau thành một sự kiện "gusa:live" { kinds } để các trang tự tải lại một lần.
+  const events = window.proposalApprovalEvents;
+  let liveKinds = new Set();
+  let liveTimer = null;
+  const forwardLive = (kinds) => {
+    kinds.forEach((kind) => liveKinds.add(kind));
+    if (liveTimer) return;
+    liveTimer = setTimeout(() => {
+      const detail = { kinds: [...liveKinds] };
+      liveKinds = new Set();
+      liveTimer = null;
+      document.dispatchEvent(new CustomEvent('gusa:live', { detail }));
+    }, 300);
+  };
+  ['proposal', 'proposal-status'].forEach((type) => events.addEventListener(type, () => forwardLive(['proposals'])));
+  events.addEventListener('production', () => forwardLive(['production']));
+  events.addEventListener('data-changed', (event) => { try { forwardLive(JSON.parse(event.data).kinds || []); } catch {} });
+  // Mất kết nối rồi nối lại thì có thể đã lỡ sự kiện: báo các trang tải lại một lần.
+  let connectedOnce = false;
+  events.addEventListener('open', () => { if (connectedOnce) forwardLive(['all']); connectedOnce = true; });
   window.proposalApprovalEvents.addEventListener('proposal-status', (event) => {
     try {
       const proposal = JSON.parse(event.data);
@@ -578,6 +599,7 @@ function initializeNotificationCenter(user) {
     summary.textContent = unread.length ? `${unread.length} thông báo chưa đọc` : 'Bạn đã xem hết thông báo';
     markAll.hidden = !unread.length;
     renderMenuBadges(unread);
+    renderChoiceCardBadges(unread);
     document.dispatchEvent(new CustomEvent('gusa:notifications', { detail: { items } }));
   };
   // Mục menu nhận chấm đỏ theo trang mà thông báo dẫn tới (việc sản xuất đã có chấm riêng ở menu Quy Trình).
@@ -602,6 +624,24 @@ function initializeNotificationCenter(user) {
       });
     });
   };
+  // Trang chọn Đề xuất: mỗi thẻ ghi "🔔 N Mới" cho các thông báo dẫn tới trang của thẻ đó (cùng số với chấm đỏ ở menu).
+  const pageKeyOf = (url) => { const target = new URL(url, location.origin); return `${target.pathname}?${target.searchParams.get('type') || ''}`; };
+  const renderChoiceCardBadges = (unread) => {
+    if (location.pathname !== '/proposal-choice.html') return;
+    document.querySelectorAll('.attendance-choice-card[href]').forEach((card) => {
+      const total = unread.filter((item) => pageKeyOf(item.url) === pageKeyOf(card.getAttribute('href'))).reduce((sum, item) => sum + (item.count || 1), 0);
+      let badge = card.querySelector(':scope > [data-choice-unread]');
+      if (!total) return badge?.remove();
+      if (!badge) {
+        card.style.position = 'relative';
+        card.insertAdjacentHTML('beforeend', '<span class="report-unread-badge" data-choice-unread><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg><span data-choice-unread-count></span><span>Mới</span></span>');
+        badge = card.querySelector(':scope > [data-choice-unread]');
+      }
+      badge.querySelector('[data-choice-unread-count]').textContent = total > 99 ? '99+' : String(total);
+      badge.title = `${total} thông báo mới chưa xem`;
+      badge.setAttribute('aria-label', badge.title);
+    });
+  };
   // Đã mở một việc ở trang khác (vd. xem chi tiết đề xuất) thì chuông cũng coi là đã xem.
   window.markNotificationSeen = (...ids) => {
     const seen = readSeen();
@@ -614,7 +654,7 @@ function initializeNotificationCenter(user) {
     const target = new URL(item.url, location.origin);
     if (target.pathname !== location.pathname) return false;
     // A result/announcement pointing at a whole page (e.g. /announcements.html#id) is seen once that page is open.
-    if (!target.search) return item.kind === 'update';
+    if (!target.search) return item.kind === 'update' && !new URLSearchParams(location.search).has('type');
     const current = new URLSearchParams(location.search);
     return [...target.searchParams].every(([key, value]) => current.get(key) === value);
   };
@@ -668,8 +708,11 @@ function initializeNotificationCenter(user) {
     saveSeen(seen);
   });
   window.refreshNotifications();
-  ['production', 'proposal', 'proposal-status'].forEach((type) => window.proposalApprovalEvents?.addEventListener(type, () => window.refreshNotifications()));
+  document.addEventListener('gusa:live', (event) => {
+    if (!document.hidden && event.detail?.kinds?.some((kind) => ['proposals', 'production', 'all'].includes(kind))) window.refreshNotifications();
+  });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) window.refreshNotifications(); });
+  // Một số thông báo phụ thuộc giờ (hạn nộp báo cáo, tài khoản/ứng viên mới) không đi qua kênh trực tiếp: kiểm tra mỗi phút khi đang xem.
   setInterval(() => { if (!document.hidden) window.refreshNotifications(); }, 60000);
 }
 
@@ -707,10 +750,11 @@ function initializeReportMenuBadge() {
     .then((data) => { summary = data; render(); })
     .catch(() => {});
   window.refreshReportMenuBadge();
-  ['proposal', 'proposal-status'].forEach((type) => window.proposalApprovalEvents?.addEventListener(type, () => window.refreshReportMenuBadge()));
+  document.addEventListener('gusa:live', (event) => {
+    if (!document.hidden && event.detail?.kinds?.some((kind) => ['proposals', 'attendance', 'all'].includes(kind))) window.refreshReportMenuBadge();
+  });
   window.addEventListener('storage', (event) => { if (event.key === null || event.key.startsWith('gusa-report-seen:')) render(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) window.refreshReportMenuBadge(); });
-  setInterval(() => { if (!document.hidden) window.refreshReportMenuBadge(); }, 30000);
   // Trang báo cáo đánh dấu đã xem trong cùng tab: cập nhật ngay.
   const markSeen = window.GusaReportNotifications?.markSeen;
   if (markSeen) window.GusaReportNotifications.markSeen = (snapshot) => { markSeen(snapshot); render(); };

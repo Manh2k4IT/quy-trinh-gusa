@@ -411,3 +411,42 @@ test("only Admin and CEO can permanently delete proposals in any status and thei
     fs.writeFileSync(file, original);
   }
 });
+
+// Pages refresh from live signals instead of polling: every proposal save must reach the open pages.
+async function openLiveEvents(role) {
+  const controller = new AbortController();
+  const response = await fetch(`${baseUrl}/api/proposals/events`, { headers: { Cookie: `gusa_session=${role}-session` }, signal: controller.signal });
+  const decoder = new TextDecoder();
+  let buffer = "";
+  (async () => { try { for await (const chunk of response.body) buffer += decoder.decode(chunk, { stream: true }); } catch {} })();
+  return {
+    async next(eventName, timeoutMs = 3000) {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const match = buffer.match(new RegExp(`event: ${eventName}\\ndata: (.*)\\n\\n`));
+        if (match) { buffer = buffer.slice(match.index + match[0].length); return JSON.parse(match[1]); }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error(`no "${eventName}" event for ${role}`);
+    },
+    close() { controller.abort(); },
+  };
+}
+
+test("saving proposals sends a data-free change signal to every open page", async () => {
+  const admin = await openLiveEvents("admin");
+  const employee = await openLiveEvents("employee");
+  try {
+    await admin.next("connected");
+    await employee.next("connected");
+    const plan = { id: "live-plan", userId: "employee", type: "schedule-change", status: "submitted", date: "2099-01-01", plan: { members: [] } };
+    fs.writeFileSync(path.join(directory, "proposals.json"), JSON.stringify([plan]));
+    const saved = await fetch(`${baseUrl}/api/proposals/seen`, { method: "POST", headers: { Cookie: "gusa_session=admin-session", "Content-Type": "application/json" }, body: JSON.stringify({ id: plan.id, seen: true }) });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(await admin.next("data-changed"), { kinds: ["proposals"] });
+    assert.deepEqual(await employee.next("data-changed"), { kinds: ["proposals"] });
+  } finally {
+    admin.close();
+    employee.close();
+  }
+});

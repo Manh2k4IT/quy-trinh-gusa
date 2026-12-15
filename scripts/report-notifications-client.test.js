@@ -49,7 +49,8 @@ function createClient(summary, withCards = true) {
     window, document, storage, badge, count, status, errors, handlers,
     setSummary: (value) => { currentSummary = value; },
     setFailure: (value) => { fail = value; },
-    poll: () => poll(),
+    // Badges refresh on live data-change events (no periodic polling).
+    poll: () => handlers["gusa:live"]({ detail: { kinds: ["proposals"] } }),
     pollInterval: () => pollInterval,
     settle: () => new Promise((resolve) => setImmediate(resolve)),
   };
@@ -59,7 +60,7 @@ test("badges count unseen entries once, clear after viewing, and reappear on edi
   const items = [{ id: "p1", version: "v1" }, { id: "p2", version: "v1" }];
   const client = createClient({ accountId: "admin", reports: { personnel: items } });
   await client.settle();
-  assert.equal(client.pollInterval(), 15000);
+  assert.equal(client.pollInterval(), undefined);
   assert.equal(client.count.textContent, "2");
   assert.equal(client.badge.hidden, false);
   client.window.GusaReportNotifications.markSeen({ accountId: "admin", reportKey: "personnel", items });

@@ -846,7 +846,7 @@ function applyApprovedLeaveToAttendance(proposal) {
     record.halfDayApproved = true;
     records[date] = record;
     attendance[proposal.userId] = records;
-    fs.writeFileSync(attendancePath, JSON.stringify(attendance, null, 2));
+    saveAttendance(attendance);
     return;
   }
   if (!["leave", "unauthorized-leave", "other"].includes(proposal.type)) return;
@@ -875,7 +875,7 @@ function applyApprovedLeaveToAttendance(proposal) {
     records[date] = record;
   }
   attendance[proposal.userId] = records;
-  fs.writeFileSync(attendancePath, JSON.stringify(attendance, null, 2));
+  saveAttendance(attendance);
 }
 
 function getLocalDateKey(date = new Date()) {
@@ -1087,7 +1087,7 @@ async function markProposalSeen(req, res) {
   if (payload.seen === false) delete seenBy[viewerKey];
   else seenBy[viewerKey] = { name: currentUser.name || currentUser.email, at: new Date().toISOString() };
   proposal.seenBy = seenBy;
-  fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+  saveProposals(proposals);
   sendJson(res, 200, { proposal: { id: proposal.id, seenBy, viewerSeen: Boolean(seenBy[viewerKey]) } });
 }
 
@@ -1206,7 +1206,7 @@ function submitExpiredPlans() {
   const proposals = getProposals();
   const submitted = proposals.filter(submitPlanIfReady);
   if (!submitted.length) return;
-  fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+  saveProposals(proposals);
   submitted.forEach(announceSubmittedPlan);
 }
 
@@ -1243,7 +1243,7 @@ async function choosePlanAdjustment(req, res, proposalId) {
   Object.assign(member, { adjustment, date, time, chosenAt: new Date().toISOString() });
   proposal.updatedAt = member.chosenAt;
   const submitted = submitPlanIfReady(proposal);
-  fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+  saveProposals(proposals);
   if (submitted) announceSubmittedPlan(proposal);
   else publishProposalEvent(proposal);
   sendJson(res, 200, { assignment: planAssignmentOf(proposal, currentUser) });
@@ -1265,7 +1265,7 @@ async function handlePlanSwap(req, res, proposalId) {
   const now = new Date().toISOString();
   const save = () => {
     proposal.updatedAt = now;
-    fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+    saveProposals(proposals);
     publishProposalEvent(proposal);
   };
   const action = String(payload.action || "");
@@ -1374,6 +1374,38 @@ function serveProposalEvents(req, res) {
   proposalEventClients.add(client);
   req.on("close", () => proposalEventClients.delete(client));
 }
+
+// Mọi lần lưu đề xuất / chấm công đều báo cho các trang đang mở để chúng tự tải lại (thay vì hỏi server mỗi vài giây).
+// Chỉ là tín hiệu, không kèm dữ liệu: trang tải lại qua API như thường nên vẫn được kiểm quyền.
+const pendingDataChanges = new Set();
+let dataChangeTimer = null;
+function announceDataChange(kind) {
+  pendingDataChanges.add(kind);
+  if (dataChangeTimer) return;
+  dataChangeTimer = setTimeout(() => {
+    const kinds = [...pendingDataChanges];
+    pendingDataChanges.clear();
+    dataChangeTimer = null;
+    proposalEventClients.forEach((client) => {
+      // Chấm công chỉ có trang của Admin/CEO/HCNS cần theo dõi.
+      const visible = kinds.filter((changed) => changed !== "attendance" || isManagementUser({ role: client.role }));
+      if (visible.length) client.response.write(`event: data-changed\ndata: ${JSON.stringify({ kinds: visible })}\n\n`);
+    });
+  }, 300);
+}
+
+function saveProposals(proposals) {
+  fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+  announceDataChange("proposals");
+}
+
+function saveAttendance(attendance) {
+  fs.writeFileSync(attendancePath, JSON.stringify(attendance, null, 2));
+  announceDataChange("attendance");
+}
+
+// Giữ kết nối trực tiếp không bị proxy cắt vì im lặng quá lâu.
+setInterval(() => proposalEventClients.forEach((client) => client.response.write(": ping\n\n")), 25000).unref();
 
 function publishProposalEvent(proposal) {
   const payload = `event: proposal\ndata: ${JSON.stringify(proposal)}\n\n`;
@@ -2220,7 +2252,7 @@ function markZaloDelivery(proposalId, delivered) {
   if (!proposal || Boolean(proposal.zaloFailedAt) === !delivered) return;
   if (delivered) delete proposal.zaloFailedAt;
   else proposal.zaloFailedAt = new Date().toISOString();
-  fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+  saveProposals(proposals);
 }
 
 function serveZaloResendCandidates(req, res) {
@@ -2457,7 +2489,7 @@ async function updateProposalStatus(req, res) {
     proposal.reviewStage = "ceo";
     proposal.forwardedToCeoAt = now;
     proposal.forwardedToCeoBy = getAttendanceUserKey(currentUser);
-    fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+    saveProposals(proposals);
     publishProposalEvent(proposal);
     sendProposalCreatedPush(proposal).catch((error) => console.error("Proposal forward-to-CEO push failed:", error));
     sendZaloForwardedToCeo(proposal).catch(() => {});
@@ -2474,7 +2506,7 @@ async function updateProposalStatus(req, res) {
     proposal.reviewedByRole = currentUser.role;
     if (payload.status === "approved") applyApprovedLeaveToAttendance(proposal);
   }
-  fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+  saveProposals(proposals);
   if (movedToAccounting) {
     publishProposalStatusEvent(proposal, "payment-management-approved");
     publishProposalEvent(proposal);
@@ -2501,7 +2533,7 @@ async function cancelProposal(req, res, proposalId) {
   if (proposal.status !== "pending") return send(res, 400, "Chỉ có thể hủy đề xuất đang chờ duyệt.");
   proposal.status = "canceled";
   proposal.canceledAt = new Date().toISOString();
-  fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+  saveProposals(proposals);
   sendJson(res, 200, { proposal: attachments.withUrls(proposal) });
 }
 
@@ -2516,7 +2548,7 @@ function deleteProposal(req, res, proposalId) {
   const proposal = proposals[proposalIndex];
   if (!isManagementUser(currentUser) && proposal.type !== "payment") return send(res, 403, "Kế toán chỉ xóa được đề xuất thanh toán.");
   const remainingProposals = proposals.filter((item) => item.id !== proposalId);
-  fs.writeFileSync(proposalsPath, JSON.stringify(remainingProposals, null, 2));
+  saveProposals(remainingProposals);
   attachments.remove(proposal.id);
   sendJson(res, 200, { deleted: true, proposalId: proposal.id });
 }
@@ -2635,7 +2667,7 @@ async function createProposal(req, res) {
   }
   const { proposal: lightProposal } = attachments.externalize(proposal);
   proposals.unshift(lightProposal);
-  fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+  saveProposals(proposals);
   publishProposalEvent(lightProposal);
   if (lightProposal.status !== "collecting") sendProposalCreatedPush(lightProposal).catch((error) => console.error("Proposal-created push failed:", error.code || "unknown"));
   if (lightProposal.status === "pending") sendZaloReviewNotification(lightProposal).catch((error) => console.error("Zalo proposal-created notification failed:", error.message));
@@ -2748,7 +2780,7 @@ async function updateAttendance(req, res) {
   }
   userRecords[dateKey] = record;
   attendance[userKey] = userRecords;
-  fs.writeFileSync(attendancePath, JSON.stringify(attendance, null, 2));
+  saveAttendance(attendance);
   sendJson(res, 200, { record });
 }
 
@@ -2768,7 +2800,7 @@ async function waiveAttendanceLate(req, res) {
   record.lateWaived = { minutes: record.lateMinutes ?? null, by: getAttendanceUserKey(currentUser), at: new Date().toISOString() };
   record.late = false;
   delete record.lateMinutes;
-  fs.writeFileSync(attendancePath, JSON.stringify(attendance, null, 2));
+  saveAttendance(attendance);
   sendJson(res, 200, { record });
 }
 
@@ -2840,7 +2872,7 @@ async function updateAttendanceOverviewStatus(req, res) {
   }
   records[date] = record;
   attendance[userId] = records;
-  fs.writeFileSync(attendancePath, JSON.stringify(attendance, null, 2));
+  saveAttendance(attendance);
   sendJson(res, 200, { record });
 }
 

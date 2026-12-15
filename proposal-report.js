@@ -906,4 +906,4 @@ paymentFlowTabs.addEventListener('click', (event) => {
 });
 refreshButton.addEventListener('click', () => load(true).catch((error) => { list.innerHTML = `<p>${error.message}</p>`; }));
 load().catch((error) => { list.innerHTML = `<p>${error.message}</p>`; });
-setInterval(() => load().catch(() => {}), 3000);
+window.gusaAutoRefresh(() => load(), ['proposals']);
