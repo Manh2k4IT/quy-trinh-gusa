@@ -499,7 +499,7 @@ function render() {
       : canApprove
           ? `<div class="report-decision"><button class="report-approve-button" type="button" data-approve="${escapeHtml(proposal.id)}"><span aria-hidden="true">✓</span> Duyệt</button><button class="report-reject-button" type="button" data-reject="${escapeHtml(proposal.id)}"><span aria-hidden="true">×</span> Từ chối</button>${forwardAction}</div>`
         : '');
-    const zaloResend = canManage && ['pending', 'approved'].includes(proposal.status)
+    const zaloResend = canManage && ['pending', 'approved', 'rejected'].includes(proposal.status)
         ? `<button class="report-secondary-button" type="button" data-zalo-resend="${escapeHtml(proposal.id)}"><span aria-hidden="true">↻</span> Gửi lại Zalo</button>`
       : '';
     const proposalId = escapeHtml(proposal.id);

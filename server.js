@@ -2381,7 +2381,7 @@ function serveZaloResendCandidates(req, res) {
   if (!isManagementUser(currentUser) || currentUser.status !== "active") return send(res, 403, "Forbidden");
   const since = Date.now() - 30 * 24 * 60 * 60 * 1000;
   const candidates = getProposals()
-    .filter((proposal) => ["pending", "approved"].includes(proposal.status) && Date.parse(proposal.createdAt) >= since)
+    .filter((proposal) => ["pending", "approved", "rejected"].includes(proposal.status) && Date.parse(proposal.createdAt) >= since)
     .sort((a, b) => Boolean(b.zaloFailedAt) - Boolean(a.zaloFailedAt) || Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, 60)
     .map((proposal) => ({
@@ -2521,8 +2521,10 @@ async function resendProposalZalo(req, res, proposalId) {
     sent = await sendZaloReviewNotification(proposal, { managementApproval });
   } else if (proposal.status === "approved") {
     sent = await sendZaloApprovedToGroup(proposal);
+  } else if (proposal.status === "rejected") {
+    sent = await sendZaloRejectedToGroup(proposal);
   } else {
-    return send(res, 409, "Chỉ gửi lại được đề xuất đang chờ duyệt hoặc đã duyệt.");
+    return send(res, 409, "Chỉ gửi lại được đề xuất đang chờ duyệt, đã duyệt hoặc bị từ chối.");
   }
   if (!sent) return send(res, 502, `Gửi Zalo thất bại: ${zaloClient.getStatus().lastError?.message || "không rõ nguyên nhân"}`);
   console.log(`Zalo notification resent for proposal ${proposal.id} by ${currentUser.email}.`);
@@ -2536,19 +2538,25 @@ async function sendZaloRejectedToGroup(proposal) {
   const reason = String(proposal.rejectionReason || "").trim().slice(0, 500);
   const text = `Đề xuất ${proposalTypeName(proposal, typeLabels)} của ${proposal.userName || "nhân viên"} đã bị từ chối.${reason ? `\nLý do: ${reason}` : ""}\nXem trên Gusa: ${getProposalReviewUrl(proposal)}`;
   const originKind = proposal.type === "payment" ? "payment" : "general";
+  let delivered = true;
   try {
     await zaloClient.sendGroupMessage(text, { kind: originKind });
   } catch (error) {
+    delivered = false;
     console.error("Zalo rejected-proposal group notification failed:", error.message);
   }
-  if (zaloClient.isSameGroup?.("approved", originKind)) return;
-  try {
-    if (await zaloClient.sendGroupMessage(text, { kind: "approved" })) {
-      if (proposal.type !== "payment") await sendZaloProposalImages(proposal, { approved: true });
+  if (!zaloClient.isSameGroup?.("approved", originKind)) {
+    try {
+      if (await zaloClient.sendGroupMessage(text, { kind: "approved" })) {
+        if (proposal.type !== "payment") await sendZaloProposalImages(proposal, { approved: true });
+      }
+    } catch (error) {
+      delivered = false;
+      console.error("Zalo rejected-proposal approved-group notification failed:", error.message);
     }
-  } catch (error) {
-    console.error("Zalo rejected-proposal approved-group notification failed:", error.message);
   }
+  markZaloDelivery(proposal.id, delivered);
+  return delivered;
 }
 
 async function sendZaloProposalOutcome(proposal, { managementApproval = false } = {}) {

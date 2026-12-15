@@ -240,7 +240,7 @@ if ("speechSynthesis" in window) window.speechSynthesis.addEventListener("voices
   const resendButton = section.querySelector("[data-zalo-resend-submit]");
   const resendFeedback = section.querySelector("[data-zalo-resend-feedback]");
   const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch giờ làm", payment: "Thanh toán" };
-  const statusLabel = (item) => item.status === "approved" ? "Đã duyệt" : item.paymentStage === "accounting" ? "Chờ kế toán" : "Chờ duyệt";
+  const statusLabel = (item) => item.status === "approved" ? "Đã duyệt" : item.status === "rejected" ? "Từ chối" : item.paymentStage === "accounting" ? "Chờ kế toán" : "Chờ duyệt";
   const loadResendCandidates = async () => {
     const response = await fetch("/api/zalo/resend-candidates", { cache: "no-store" });
     if (!response.ok) throw new Error();
