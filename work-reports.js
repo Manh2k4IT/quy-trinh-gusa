@@ -557,7 +557,9 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
     return missingToday(user).map(({ template, period }) => ({
       id: `work-report-${template.id}-${period.key}`,
       kind: "action",
-      time: new Date(now()).toISOString(),
+      // Việc của cả ngày: xếp theo đầu ngày hạn nộp, không lấy giờ hiện tại (trước đây luôn hiện "Vừa xong" và đứng đầu).
+      time: new Date(`${period.dueDate || getLocalDateKey()}T00:00:00+07:00`).toISOString(),
+      timeLabel: `Hạn ${template.deadline} hôm nay`,
       title: "Báo cáo công việc chưa nộp",
       text: `${template.name} · hạn ${template.deadline} hôm nay.`,
       url: "/work-report.html",

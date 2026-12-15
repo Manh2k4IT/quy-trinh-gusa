@@ -596,7 +596,7 @@ function initializeNotificationCenter(user) {
     const unread = items.filter((item) => !seen.has(seenIdOf(item)));
     const visible = items.filter((item) => !seen.has(seenIdOf(item)) || keepVisible.has(seenIdOf(item)));
     list.innerHTML = visible.length
-      ? visible.map((item) => `<a class="notification-link${seen.has(seenIdOf(item)) ? '' : ' is-unread'}" href="${escape(item.url)}" data-notification-id="${escape(seenIdOf(item))}">${iconOf(item)}<p><b>${escape(item.title)}</b><span>${escape(item.text)}</span>${item.time ? `<time class="notification-time" datetime="${escape(item.time)}">${escape(timeAgo(item.time))}</time>` : ''}</p></a>`).join('')
+      ? visible.map((item) => `<a class="notification-link${seen.has(seenIdOf(item)) ? '' : ' is-unread'}" href="${escape(item.url)}" data-notification-id="${escape(seenIdOf(item))}">${iconOf(item)}<p><b>${escape(item.title)}</b><span>${escape(item.text)}</span>${item.time ? `<time class="notification-time" datetime="${escape(item.time)}">${escape(item.timeLabel || timeAgo(item.time))}</time>` : ''}</p></a>`).join('')
       : '<p class="notification-empty">Không có thông báo mới.</p>';
     if (count) {
       count.textContent = unread.length > 99 ? '99+' : String(unread.length);
