@@ -98,6 +98,26 @@ if (isOnlineAttendance) {
     checkIn.disabled = checkedIn || !ready || attendanceBusy;
   };
   updateOnlineCheckIn = refreshOnlineCheckIn;
+  // Ảnh điện thoại 3–5 MB: thu về cạnh dài tối đa 1600 px (JPEG) trước khi gửi, vẫn đủ rõ để xem nơi làm việc.
+  const shrinkAttendancePhoto = (dataUrl) => new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      try {
+        const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight, 1));
+        if (scale === 1 && dataUrl.length < 900 * 1024) return resolve(dataUrl);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        const smaller = canvas.toDataURL('image/jpeg', 0.82);
+        resolve(smaller.startsWith('data:image/jpeg') && smaller.length < dataUrl.length ? smaller : dataUrl);
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    image.onerror = () => resolve(dataUrl);
+    image.src = dataUrl;
+  });
   photoInput.addEventListener('change', () => {
     if (!photoInput.files?.length) return;
     const file = photoInput.files[0];
@@ -113,9 +133,11 @@ if (isOnlineAttendance) {
     }
     photoStatus.textContent = 'Đang đọc ảnh...';
     const reader = new FileReader();
-    reader.addEventListener('load', () => {
+    reader.addEventListener('load', async () => {
       if (sequence !== photoReadSequence) return;
-      onlineProof = { ...(onlineProof || {}), photoCapturedAt: new Date().toISOString(), photoData: String(reader.result) };
+      const photoData = await shrinkAttendancePhoto(String(reader.result));
+      if (sequence !== photoReadSequence) return;
+      onlineProof = { ...(onlineProof || {}), photoCapturedAt: new Date().toISOString(), photoData };
       photoStatus.textContent = `Đã chụp: ${file.name}`;
       refreshOnlineCheckIn();
     });

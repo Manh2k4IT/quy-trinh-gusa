@@ -253,7 +253,7 @@ const mimeTypes = {
 // Only browser assets are served statically; server modules, configs, docs and dotfiles stay private.
 const publicStaticDirectories = new Set(["", "app-icons", ".well-known", "mobile/www"]);
 const publicStaticJsonFiles = new Set(["organization-chart.json", "assetlinks.json"]);
-const serverOnlyScripts = new Set([
+const serverOnlyScripts = new Set(["attendance-photos.js", 
   "server.js",
   "zalo-oa.js",
   "migrate-attachments.js",
@@ -860,7 +860,20 @@ function staticAssetVersion(name) {
 }
 
 // Chấm công: đọc file một lần, dùng lại tới khi file đổi (json-file-cache.js).
-const attendanceStore = createJsonFileCache(attendancePath, { prepare: (data) => (data && typeof data === "object" && !Array.isArray(data) ? data : {}), missing: {} });
+const { createAttendancePhotos } = require("./attendance-photos");
+const attendancePhotos = createAttendancePhotos(path.join(dataDirectory, "attendance-photos"));
+const attendancePhotoThumbsDirectory = path.join(dataDirectory, "attendance-photos", "thumbs");
+const ATTENDANCE_PHOTO_THUMB_EDGE = 480;
+// Lần đầu đọc dữ liệu cũ: ảnh chấm công online base64 được chuyển ra file và file dữ liệu được ghi lại gọn.
+function prepareAttendance(data) {
+  const attendance = data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  if (attendancePhotos.externalize(attendance)) {
+    fs.writeFileSync(attendancePath, JSON.stringify(attendance, null, 2));
+    console.log("Attendance photos moved to files.");
+  }
+  return attendance;
+}
+const attendanceStore = createJsonFileCache(attendancePath, { prepare: prepareAttendance, missing: {} });
 
 // Bản sao riêng: được sửa rồi lưu bằng saveAttendance.
 function getAttendance() {
@@ -2871,7 +2884,7 @@ async function updateAttendance(req, res) {
     if (!record.late) delete record.lateMinutes;
     if (mode === "online") {
       const { photoCapturedAt, photoData, latitude, longitude, accuracy } = payload.onlineProof;
-      record.onlineProof = { photoCapturedAt, photoData };
+      record.onlineProof = { photoCapturedAt, photoData: attendancePhotos.store(photoData) || photoData };
       if (latitude != null && longitude != null) Object.assign(record.onlineProof, { latitude: Number(latitude), longitude: Number(longitude), accuracy: Number(accuracy) || null });
     }
     else delete record.onlineProof;
@@ -3043,6 +3056,80 @@ function avatarHash(member) {
 function avatarThumbPath(hash) {
   return path.join(avatarThumbsDirectory, `${hash}-${AVATAR_THUMB_EDGE}.jpg`);
 }
+// Ảnh thu nhỏ dùng chung (ảnh chấm công online...): làm trong tiến trình phụ, mỗi file đích chỉ làm một lần cùng lúc.
+const thumbnailJobs = new Map();
+// Tối đa 2 tiến trình làm ảnh cùng lúc: mở danh sách nhiều ảnh lần đầu không được làm máy chủ hết bộ nhớ.
+const THUMBNAIL_WORKERS = 2;
+let thumbnailWorkersBusy = 0;
+const thumbnailQueue = [];
+function withThumbnailSlot(work) {
+  return new Promise((resolve) => {
+    const run = () => {
+      thumbnailWorkersBusy++;
+      work().then(resolve, () => resolve(false)).finally(() => {
+        thumbnailWorkersBusy--;
+        thumbnailQueue.shift()?.();
+      });
+    };
+    if (thumbnailWorkersBusy < THUMBNAIL_WORKERS) run();
+    else thumbnailQueue.push(run);
+  });
+}
+function makeThumbnailFile(bytes, mime, target, edge) {
+  if (fs.existsSync(target)) return Promise.resolve(true);
+  if (thumbnailJobs.has(target)) return thumbnailJobs.get(target);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const job = withThumbnailSlot(() => new Promise((resolve) => {
+    const child = require("node:child_process").fork(path.join(__dirname, "avatar-thumbnail-worker.js"), [], { execArgv: ["--max-old-space-size=192"], stdio: ["ignore", "inherit", "inherit", "ipc"] });
+    let settled = false;
+    const finish = (ok, reason) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (!child.killed) child.kill();
+      if (!ok && reason) console.warn("Thumbnail skipped:", reason);
+      thumbnailJobs.delete(target);
+      resolve(ok && fs.existsSync(target));
+    };
+    const timer = setTimeout(() => finish(false, "timeout"), 20000);
+    child.once("message", (message) => finish(Boolean(message?.ok), message?.error));
+    child.once("error", (error) => finish(false, error.message));
+    child.once("exit", (code) => finish(code === 0, code === 0 ? "" : `exit ${code}`));
+    child.send({ base64: bytes.toString("base64"), mime, target, edge });
+  }));
+  thumbnailJobs.set(target, job);
+  return job;
+}
+
+// Ảnh chấm công online: quản lý xem được mọi ảnh, nhân viên chỉ xem ảnh của mình. ?size=480 trả ảnh thu nhỏ cho danh sách.
+async function serveAttendancePhoto(req, res) {
+  const currentUser = getCurrentUser(req);
+  if (!currentUser || currentUser.status !== "active") return send(res, 403, "Forbidden");
+  const requestUrl = new URL(req.url, "http://localhost");
+  const name = attendancePhotos.nameOf(decodeURIComponent(requestUrl.pathname));
+  const owner = name ? attendancePhotos.ownerOf(peekAttendance(), name) : "";
+  if (!owner) return send(res, 404, "Not found");
+  if (!isManagementUser(currentUser) && owner !== getAttendanceUserKey(currentUser)) return send(res, 403, "Forbidden");
+  const original = attendancePhotos.filePath(name);
+  let filePath = original;
+  let mime = attendancePhotos.mimeOf(name);
+  if (requestUrl.searchParams.get("size") === String(ATTENDANCE_PHOTO_THUMB_EDGE)) {
+    const thumb = path.join(attendancePhotoThumbsDirectory, `${path.parse(name).name}-${ATTENDANCE_PHOTO_THUMB_EDGE}.jpg`);
+    try {
+      if (await makeThumbnailFile(fs.readFileSync(original), mime, thumb, ATTENDANCE_PHOTO_THUMB_EDGE)) {
+        filePath = thumb;
+        mime = "image/jpeg";
+      }
+    } catch {}
+  }
+  fs.stat(filePath, (error, stats) => {
+    if (error || !stats.isFile()) return send(res, 404, "Not found");
+    // Tên file theo nội dung ảnh: không bao giờ đổi, trình duyệt giữ lâu dài.
+    res.writeHead(200, { "Content-Type": mime, "Content-Length": stats.size, "Cache-Control": "private, max-age=31536000, immutable" });
+    fs.createReadStream(filePath).on("error", () => res.destroy()).pipe(res);
+  });
+}
+
 // Trả về đường dẫn file ảnh thu nhỏ (tạo nếu chưa có), hoặc "" nếu ảnh không đọc được.
 function ensureAvatarThumbnail(avatar, hash) {
   const target = avatarThumbPath(hash);
@@ -3093,6 +3180,9 @@ async function prepareAvatarThumbnails() {
     if (error.code !== "ENOENT") console.error("Avatar thumbnail cleanup failed:", error.message);
   }
   if (made) console.log(`Avatar thumbnails prepared: ${made}`);
+  // Dọn ảnh chấm công online không còn bản ghi nào dùng.
+  const removedPhotos = attendancePhotos.removeUnused(peekAttendance());
+  if (removedPhotos) console.log(`Unused attendance photos removed: ${removedPhotos}`);
 }
 
 function isValidOrganizationNodeId(nodeId) {
@@ -3390,6 +3480,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/api/report-notifications") return serveReportNotifications(req, res);
     if (req.url === "/api/push/devices" && req.method === "POST") return await registerPushDevice(req, res);
     if (req.url === "/api/push/devices" && req.method === "DELETE") return await unregisterPushDevice(req, res);
+    // Trước "/api/attendance" vì cùng tiền tố.
+    if (req.method === "GET" && req.url.startsWith(attendancePhotos.URL_PREFIX)) return await serveAttendancePhoto(req, res);
     if (req.method === "GET" && req.url.startsWith("/api/attendance-overview")) return serveAttendanceOverview(req, res);
     if (req.method === "POST" && req.url === "/api/attendance-overview/status") return await updateAttendanceOverviewStatus(req, res);
     if (req.method === "POST" && req.url === "/api/attendance-overview/late-waive") return await waiveAttendanceLate(req, res);

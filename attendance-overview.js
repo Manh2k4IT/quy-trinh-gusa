@@ -136,8 +136,8 @@ function renderLateMonthSummary(selectedDate) {
 	}).join('');
 	const onTime = people.length - late.length;
 	return `<section class="lr-month"><div class="lr-head"><div><span class="lr-eyebrow">Tổng hợp toàn công ty</span><h3>Đi trễ ${monthLabel}</h3></div><label class="lr-filter"><span>Sắp xếp</span><select data-late-month-sort><option value="count" ${lateMonthSort === 'count' ? 'selected' : ''}>Nhiều lần nhất</option><option value="minutes" ${lateMonthSort === 'minutes' ? 'selected' : ''}>Nhiều phút nhất</option></select></label></div>`
-		+ `<div class="lr-stats"><div class="lr-stat"><span>Tổng lượt đi trễ</span><b>${totalCount}</b></div><div class="lr-stat"><span>Tổng phút trễ</span><b>${totalMinutes}</b></div><div class="lr-stat"><span>Nhân viên từng đi trễ</span><b>${late.length}<small class="lr-stat-of"> / ${people.length}</small></b></div></div>`
-		+ (rows ? `<ol class="lr-rank-list">${rows}</ol>` : '<div class="lr-empty"><span aria-hidden="true">✓</span><b>Cả công ty không ai đi trễ</b><small>Tháng này chưa có lượt đi trễ nào.</small></div>')
+		+ `<div class="lr-stats"><div class="lr-stat is-count"><span>Tổng lượt đi trễ</span><b>${totalCount}</b></div><div class="lr-stat is-minutes"><span>Tổng phút trễ</span><b>${totalMinutes}</b></div><div class="lr-stat is-people"><span>Nhân viên từng đi trễ</span><b>${late.length}<small class="lr-stat-of"> / ${people.length}</small></b></div></div>`
+		+ (rows ? `<ol class="lr-rank-list"><li class="lr-rank-head" aria-hidden="true"><span>#</span><span>Nhân viên</span><span>Lần</span><span>Phút</span><span>TB/lần</span><span>Lâu nhất</span></li>${rows}</ol>` : '<div class="lr-empty"><span aria-hidden="true">✓</span><b>Cả công ty không ai đi trễ</b><small>Tháng này chưa có lượt đi trễ nào.</small></div>')
 		+ (rows && onTime ? `<p class="lr-month-note">${onTime} nhân viên không đi trễ lần nào trong ${monthLabel}.</p>` : '')
 		+ '</section>';
 }
@@ -168,8 +168,8 @@ function renderLateReport() {
 		const level = lateMinutes > 60 ? 'is-high' : lateMinutes > 15 ? 'is-medium' : 'is-low';
 		return `<article class="lr-row"><span class="lr-avatar">${getReportAvatar(user)}</span><div class="lr-info"><b>${escapeReportText(user.name)}</b><span class="lr-meta">Check-in ${formatTime(record.checkIn)} · ${place} · ${shift}</span>${reviewBadge ? `<span class="lr-tags">${reviewBadge}</span>` : ''}</div><span class="lr-minutes ${level}" aria-label="Trễ ${lateMinutes} phút"><b>${lateMinutes}</b><small>phút trễ</small></span><button class="lr-waive" type="button" data-late-waive data-user-id="${escapeReportText(user.id)}" data-date="${record.date}" data-user-name="${escapeReportText(user.name)}">Bỏ đi trễ</button></article>`;
 	}).join('');
-	lateReport.innerHTML = `<div class="lr"><div class="lr-head"><div><span class="lr-eyebrow">Báo cáo đi trễ</span><h3>${escapeReportText(selectedDateLabel)}</h3></div><label class="lr-filter"><span>Trạng thái</span><select data-late-report-status>${statusOptions}</select></label></div>`
-		+ `<div class="lr-stats"><div class="lr-stat"><span>Số người đi trễ</span><b>${filteredLateEntries.length}</b></div><div class="lr-stat"><span>Tổng phút trễ</span><b>${totalMinutes}</b></div><div class="lr-stat is-worst"><span>Trễ nhiều nhất</span><b>${worst ? `${minutesOf[worstIndex]} phút` : '—'}</b>${worst ? `<small>${escapeReportText(worst.user.name)}</small>` : ''}</div></div>`
+	lateReport.innerHTML = `<div class="lr"><div class="lr-head"><div><span class="lr-eyebrow">Đi trễ trong ngày</span><h3>${escapeReportText(selectedDateLabel)}</h3></div><label class="lr-filter"><span>Trạng thái</span><select data-late-report-status>${statusOptions}</select></label></div>`
+		+ `<div class="lr-stats"><div class="lr-stat is-people"><span>Người đi trễ</span><b>${filteredLateEntries.length}</b></div><div class="lr-stat is-minutes"><span>Tổng phút trễ</span><b>${totalMinutes}</b></div><div class="lr-stat is-worst"><span>Trễ nhiều nhất</span><b>${worst ? `${minutesOf[worstIndex]} phút` : '—'}</b>${worst ? `<small>${escapeReportText(worst.user.name)}</small>` : ''}</div></div>`
 		+ (rows ? `<div class="lr-list">${rows}</div>` : '<div class="lr-empty"><span aria-hidden="true">✓</span><b>Không có ai đi trễ</b><small>Không có nhân sự đi trễ trong ngày này theo bộ lọc.</small></div>')
 		+ '<p class="lr-feedback" data-late-feedback role="status" hidden></p></div>'
 		+ renderLateMonthSummary(selectedDate);
@@ -318,6 +318,8 @@ function renderOnlineReport() {
 		const date = new Date(`${value}T00:00:00`);
 		return `${date.toLocaleDateString('vi-VN', { weekday: 'short' })}, ${value.split('-').reverse().join('/')}`;
 	};
+	// Ảnh lưu ở máy chủ (/api/attendance-photo/...) có bản thu nhỏ cho danh sách; bấm vào mới tải ảnh gốc.
+	const onlinePhotoThumb = (src) => (String(src).startsWith('/api/attendance-photo/') ? `${src}?size=480` : src);
 	const cards = onlineEntries.map(({ user, record }) => {
 		const proof = record.onlineProof;
 		const name = escapeReportText(user.name);
@@ -325,7 +327,7 @@ function renderOnlineReport() {
 		const longitude = Number(proof?.longitude);
 		const mapLink = proof?.latitude != null && proof?.longitude != null && Number.isFinite(latitude) && Number.isFinite(longitude) ? `https://www.google.com/maps?q=${latitude},${longitude}` : '';
 		const photo = proof?.photoData
-			? `<button type="button" class="online-report-photo-button" data-photo-caption="${name} · ${formatDay(record.date)}" aria-label="Xem ảnh lớn của ${name}"><img class="online-report-photo" src="${escapeReportText(proof.photoData)}" alt="Ảnh nơi làm việc của ${name}" loading="lazy"><span class="online-report-zoom" aria-hidden="true">⤢</span></button>`
+			? `<button type="button" class="online-report-photo-button" data-photo-caption="${name} · ${formatDay(record.date)}" aria-label="Xem ảnh lớn của ${name}"><img class="online-report-photo" src="${escapeReportText(onlinePhotoThumb(proof.photoData))}" data-full-src="${escapeReportText(proof.photoData)}" decoding="async" alt="Ảnh nơi làm việc của ${name}" loading="lazy"><span class="online-report-zoom" aria-hidden="true">⤢</span></button>`
 			: '<div class="online-report-photo is-empty"><span aria-hidden="true">▢</span>Chưa có ảnh nơi làm việc</div>';
 		const location = mapLink
 			? `<a class="online-report-location" href="${mapLink}" target="_blank" rel="noopener"><span aria-hidden="true">⌖</span>Xem vị trí</a>`
@@ -359,7 +361,7 @@ lateReport.addEventListener('click', (event) => {
 	const button = event.target.closest('.online-report-photo-button');
 	if (!button) return;
 	const image = button.querySelector('img');
-	photoViewer.querySelector('img').src = image.src;
+	photoViewer.querySelector('img').src = image.dataset.fullSrc || image.src;
 	photoViewer.querySelector('img').alt = image.alt;
 	photoViewer.querySelector('figcaption').textContent = button.dataset.photoCaption || '';
 	photoViewerOpener = button;
@@ -419,16 +421,11 @@ if (reportMode === 'late' || reportMode === 'online') {
 	} else {
 		document.body.classList.add('is-late-report');
 		document.querySelector('.attendance-heading h1')?.replaceChildren(document.createTextNode('Báo cáo đi trễ'));
-		document.querySelector('.attendance-heading p')?.replaceChildren(document.createTextNode('Theo dõi tình trạng chấm công của toàn bộ nhân viên.'));
+		document.querySelector('.attendance-heading p')?.replaceChildren(document.createTextNode('Ai đi trễ trong ngày và tổng hợp đi trễ cả tháng.'));
 		document.querySelector('.attendance-section-heading h2')?.replaceChildren(document.createTextNode('Báo cáo đi trễ'));
 		document.querySelector('.breadcrumbs strong')?.replaceChildren(document.createTextNode('Báo cáo đi trễ'));
-		const reportHeader = document.querySelector('.attendance-section-heading > div');
-		if (reportHeader) reportHeader.innerHTML = '<span class="late-report-title-icon" aria-hidden="true">◷</span><span><h2>Báo cáo đi trễ</h2></span>';
-		const headingArt = document.createElement('div');
-		headingArt.className = 'late-report-illustration';
-		headingArt.setAttribute('aria-hidden', 'true');
-		headingArt.innerHTML = '<span class="late-report-ground"></span><span class="late-report-plant"><i></i><i></i><i></i><b></b></span><span class="late-report-calendar"><i class="calendar-ring"></i><i class="calendar-ring"></i><i class="calendar-ring"></i><i class="calendar-ring"></i><i class="calendar-ring"></i><i class="calendar-ring"></i><span class="late-report-calendar-grid"><i></i><i></i><i></i><i></i><i></i><i></i></span><b>✓</b></span><span class="late-report-rays"><i></i><i></i><i></i></span>';
-		document.querySelector('.attendance-heading')?.append(headingArt);
+		// Tiêu đề trang đã nói "Báo cáo đi trễ": bỏ tiêu đề lặp lại ở khung bên dưới.
+		document.querySelector('.attendance-section-heading')?.setAttribute('hidden', '');
 		document.querySelector('.attendance-admin-kpis')?.setAttribute('hidden', '');
 		document.querySelector('.attendance-admin-toolbar')?.setAttribute('hidden', '');
 		document.querySelector('.attendance-overview-table')?.setAttribute('hidden', '');

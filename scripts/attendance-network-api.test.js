@@ -119,6 +119,8 @@ test('empty list preserves unrestricted office attendance, including half-day sh
 
 test('online check-in requires a photo but location is optional', async () => {
   const photo = { photoCapturedAt: '2026-10-15T01:00:00Z', photoData: 'data:image/png;base64,dGVzdA==' };
+  // The photo is saved as a file; the record keeps only a link to it.
+  const saved = { photoCapturedAt: photo.photoCapturedAt, photoData: '/api/attendance-photo/9f86d081884c7d659a2feaa0.png' };
   const checkIn = (onlineProof) => request('/api/attendance', 'employee', {
     method: 'POST', payload: { action: 'check-in', mode: 'online', onlineProof },
   });
@@ -129,12 +131,12 @@ test('online check-in requires a photo but location is optional', async () => {
 
   let response = await checkIn(photo);
   assert.equal(response.status, 200);
-  assert.deepEqual((await response.json()).record.onlineProof, photo);
+  assert.deepEqual((await response.json()).record.onlineProof, saved);
 
   resetRecords();
   response = await checkIn({ ...photo, latitude: 10, longitude: 106, accuracy: 20 });
   assert.equal(response.status, 200);
-  assert.deepEqual((await response.json()).record.onlineProof, { ...photo, latitude: 10, longitude: 106, accuracy: 20 });
+  assert.deepEqual((await response.json()).record.onlineProof, { ...saved, latitude: 10, longitude: 106, accuracy: 20 });
 });
 
 function setClock(localTime) {

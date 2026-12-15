@@ -883,3 +883,74 @@ body.is-attendance-overview .attendance-heading.attendance-heading .attendance-m
 	body.is-attendance-overview .attendance-heading.attendance-heading .attendance-month { width: 100%; }
 	body.is-attendance-overview .attendance-heading.attendance-heading .attendance-month select { font-size: .85rem; }
 }
+
+/* Báo cáo đi trễ – thiết kế gọn: đầu trang không nền minh hoạ, thẻ số liệu nhỏ có biểu tượng, danh sách thoáng,
+   bảng tổng hợp tháng có một dòng tiêu đề cột thay vì lặp nhãn ở mọi dòng. */
+body.is-late-report .attendance-content { padding-top: .5rem; background: none; }
+body.is-late-report .attendance-heading.attendance-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.25rem; min-height: 0; padding: .35rem .25rem 1rem; border: 0; border-radius: 0; background: none; box-shadow: none; }
+body.is-late-report .attendance-heading.attendance-heading::before, body.is-late-report .attendance-heading.attendance-heading::after { content: none; display: none; }
+body.is-late-report .attendance-heading.attendance-heading h1 { max-width: none; margin-top: .45rem; font-size: 1.9rem; line-height: 1.15; white-space: nowrap; }
+body.is-late-report .attendance-heading.attendance-heading p { max-width: none; margin-top: .3rem; font-size: .9rem; line-height: 1.5; }
+body.is-late-report .attendance-heading.attendance-heading .attendance-month { width: 260px; margin: 0; align-self: center; justify-self: auto; }
+body.is-late-report .attendance-admin-overview { margin-top: 0; padding: 1.15rem 1.25rem 1.35rem; border-radius: 18px; }
+
+body.is-late-report .lr { gap: .85rem; }
+body.is-late-report .lr-head { align-items: center; }
+body.is-late-report .lr-eyebrow { font-size: .7rem; letter-spacing: .07em; }
+body.is-late-report .lr-head h3 { margin-top: .1rem; font-size: 1.15rem; }
+body.is-late-report .lr-filter { display: flex; align-items: center; gap: .55rem; font-size: .78rem; }
+body.is-late-report .lr-filter select { min-width: 180px; height: 38px; border-radius: 10px; font-size: .85rem; }
+
+body.is-late-report .lr-stats { gap: .6rem; }
+body.is-late-report .lr-stat { grid-template-columns: 38px minmax(0, 1fr); align-items: center; column-gap: .7rem; row-gap: 0; padding: .65rem .85rem; border-radius: 14px; }
+body.is-late-report .lr-stat::before { content: ""; grid-row: 1 / span 3; width: 38px; height: 38px; border-radius: 11px; background: #eef4ff center / 20px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b63c4' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E"); }
+body.is-late-report .lr-stat.is-people::before { background-color: #ecfdf3; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23138a54' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.3 3.3 0 0 1 0 6.4M18.5 14.8c1.7.8 2.7 2.5 3 5.2'/%3E%3C/svg%3E"); }
+body.is-late-report .lr-stat.is-count::before { background-color: #f4f3ff; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236941c6' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='2'/%3E%3Cpath d='M7.5 3.5v3M16.5 3.5v3M3.5 9h17M8 13.5h3M8 17h6'/%3E%3C/svg%3E"); }
+body.is-late-report .lr-stat.is-worst::before { background-color: #fff1ec; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4320a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2.5 19.5h19z'/%3E%3Cpath d='M12 10v4.5M12 17.2v.1'/%3E%3C/svg%3E"); }
+body.is-late-report .lr-stat > * { grid-column: 2; }
+body.is-late-report .lr-stat span { font-size: .76rem; }
+body.is-late-report .lr-stat b { font-size: 1.3rem; }
+body.is-late-report .lr-stat small { font-size: .74rem; }
+
+body.is-late-report .lr-list { gap: .45rem; }
+body.is-late-report .lr-row { gap: .75rem; padding: .6rem .85rem; border-radius: 14px; }
+body.is-late-report .lr-row:hover { border-color: #d5dbe5; box-shadow: 0 6px 16px rgba(31, 47, 61, .06); }
+body.is-late-report .lr-avatar .attendance-report-avatar { width: 40px; height: 40px; }
+body.is-late-report .lr-avatar .attendance-report-avatar-fallback { font-size: .95rem; }
+body.is-late-report .lr-minutes { min-width: 62px; padding: .3rem .55rem; border-radius: 11px; }
+body.is-late-report .lr-minutes b { font-size: 1.15rem; }
+body.is-late-report .lr-minutes small { font-size: .66rem; }
+body.is-late-report .lr-waive { min-height: 34px; padding: 0 .75rem; border-color: #e4e7ec; border-radius: 10px; color: #475467; font-size: .8rem; }
+
+body.is-late-report .lr-month { gap: .85rem; margin-top: 1.25rem; padding-top: 1.15rem; }
+body.is-late-report .lr-rank-list { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+body.is-late-report .lr-rank-head, body.is-late-report .lr-rank-row { grid-template-columns: 30px 34px minmax(0, 1fr) repeat(4, 72px); gap: .7rem; }
+body.is-late-report .lr-rank-head { display: grid; align-items: center; padding: 0 .85rem .1rem; color: #98a2b3; font-size: .7rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+body.is-late-report .lr-rank-head span { text-align: center; white-space: nowrap; }
+body.is-late-report .lr-rank-head span:nth-child(2) { grid-column: span 2; text-align: left; }
+body.is-late-report .lr-rank-row { padding: .5rem .85rem; border-radius: 12px; }
+body.is-late-report .lr-rank-row .lr-avatar .attendance-report-avatar { width: 34px; height: 34px; }
+body.is-late-report .lr-rank { width: 26px; height: 26px; font-size: .78rem; }
+body.is-late-report .lr-rank-cell b { font-size: 1rem; }
+body.is-late-report .lr-rank-cell small { display: none; }
+body.is-late-report .lr-month-note { margin: .1rem 0 0; font-size: .82rem; }
+body[data-theme="dark"].is-late-report .lr-rank-head { color: #8a94a6; }
+body[data-theme="dark"].is-late-report .attendance-admin-overview { border-color: #2f3a48; background: #1b2430; box-shadow: none; }
+
+@media (max-width: 680px) {
+	body.is-late-report .attendance-heading.attendance-heading { padding: .2rem 0 .8rem; }
+	body.is-late-report .attendance-heading.attendance-heading h1 { font-size: 1.55rem; }
+	body.is-late-report .attendance-heading.attendance-heading p { font-size: .8rem; }
+	body.is-late-report .attendance-heading.attendance-heading .attendance-month { width: 100%; }
+	body.is-late-report .attendance-admin-overview { padding: .85rem; border-radius: 14px; }
+	body.is-late-report .lr-filter { width: 100%; }
+	body.is-late-report .lr-filter select { flex: 1; min-width: 0; }
+	body.is-late-report .lr-stat { grid-template-columns: minmax(0, 1fr); padding: .55rem .65rem; }
+	body.is-late-report .lr-stat::before { display: none; }
+	body.is-late-report .lr-stat > * { grid-column: 1; }
+	body.is-late-report .lr-stat b { font-size: 1.1rem; }
+	body.is-late-report .lr-row { padding: .6rem .7rem; }
+	body.is-late-report .lr-rank-head { display: none; }
+	body.is-late-report .lr-rank-row { display: flex; padding: .6rem .65rem; }
+	body.is-late-report .lr-rank-cell small { display: block; }
+}
