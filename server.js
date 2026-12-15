@@ -2529,15 +2529,25 @@ async function resendProposalZalo(req, res, proposalId) {
   sendJson(res, 200, { sent: true });
 }
 
-// Tells the group where the proposal was posted that it was rejected, with the reason.
+// Tells the group where the proposal was posted that it was rejected, with the reason; the "approved" group
+// (where approved proposals are announced) gets the same notice, with the proposal image for personnel proposals.
 async function sendZaloRejectedToGroup(proposal) {
   const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
   const reason = String(proposal.rejectionReason || "").trim().slice(0, 500);
   const text = `Đề xuất ${proposalTypeName(proposal, typeLabels)} của ${proposal.userName || "nhân viên"} đã bị từ chối.${reason ? `\nLý do: ${reason}` : ""}\nXem trên Gusa: ${getProposalReviewUrl(proposal)}`;
+  const originKind = proposal.type === "payment" ? "payment" : "general";
   try {
-    await zaloClient.sendGroupMessage(text, { kind: proposal.type === "payment" ? "payment" : "general" });
+    await zaloClient.sendGroupMessage(text, { kind: originKind });
   } catch (error) {
     console.error("Zalo rejected-proposal group notification failed:", error.message);
+  }
+  if (zaloClient.isSameGroup?.("approved", originKind)) return;
+  try {
+    if (await zaloClient.sendGroupMessage(text, { kind: "approved" })) {
+      if (proposal.type !== "payment") await sendZaloProposalImages(proposal, { approved: true });
+    }
+  } catch (error) {
+    console.error("Zalo rejected-proposal approved-group notification failed:", error.message);
   }
 }
 

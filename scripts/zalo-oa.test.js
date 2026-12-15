@@ -217,3 +217,16 @@ test("renews the token in the background only when it is about to expire", async
     fs.rmSync(dataDirectory, { recursive: true });
   }
 });
+
+
+test("tells whether two kinds of message go to the same group", () => {
+  const dataDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "gusa-zalo-same-group-"));
+  const logger = { warn() {}, error() {} };
+  const fetchImpl = async () => Response.json({ error: 0 });
+  const separate = createZaloClient({ env: { ...baseEnv, ZALO_APPROVED_GROUP_ID: "approved-group" }, dataDirectory, fetchImpl, logger });
+  assert.equal(separate.isSameGroup("approved", "general"), false);
+  const shared = createZaloClient({ env: { ...baseEnv, ZALO_APPROVED_GROUP_ID: "group-id" }, dataDirectory, fetchImpl, logger });
+  assert.equal(shared.isSameGroup("approved", "general"), true);
+  const missing = createZaloClient({ env: baseEnv, dataDirectory, fetchImpl, logger });
+  assert.equal(missing.isSameGroup("approved", "general"), false);
+});

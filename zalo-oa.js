@@ -363,6 +363,8 @@ function createZaloClient({ env = process.env, dataDirectory, fetchImpl = fetch,
     waitForPendingRefresh,
     getUserId,
     isConfigured,
+    // Hai loại tin có cùng đi vào một nhóm không (để không gửi trùng hai lần vào cùng nhóm).
+    isSameGroup: (kindA, kindB) => Boolean(resolveGroupId(kindA)) && resolveGroupId(kindA) === resolveGroupId(kindB),
     listGroups,
     refreshIfExpiring: tracked(refreshIfExpiring),
     sendDirectMessage: tracked(sendDirectMessage),
