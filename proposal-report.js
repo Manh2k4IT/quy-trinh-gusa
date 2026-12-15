@@ -400,14 +400,14 @@ function openProposalDetail(proposalId) {
   if (proposal.category) appendDetailField('Hạng mục', proposal.category);
   if (proposal.amount) appendDetailField('Số tiền', `${Number(proposal.amount).toLocaleString('vi-VN')} VNĐ`);
   appendDetailField(proposal.category ? 'Ghi chú' : 'Lý do', proposal.reason || 'Không có nội dung.');
-  if (proposal.signatureData) {
+  if (proposal.signatureUrl || proposal.signatureData) {
     const row = document.createElement('div');
     row.className = 'report-detail-field';
     const label = document.createElement('dt');
     label.textContent = 'Chữ ký người đề xuất';
     const value = document.createElement('dd');
     const signature = document.createElement('img');
-    signature.src = proposal.signatureData;
+    signature.src = proposal.signatureUrl || proposal.signatureData;
     signature.alt = 'Chữ ký người đề xuất';
     signature.style.cssText = 'width:100%;max-width:300px;background:white;border-radius:8px';
     value.append(signature);

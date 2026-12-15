@@ -279,7 +279,15 @@ test("signed proposals preserve documents and payment routing", async () => {
   assert.equal(saved.signatureData, signatureData);
   assert.equal(saved.signatureName, payload.signatureName);
   const loaded = await (await request("/api/proposals", "employee")).json();
-  assert.equal(loaded.proposals.find((item) => item.id === saved.id).signatureData, signatureData);
+  // The list carries a link instead of the signature itself (it was ~90% of each proposal's size).
+  const listed = loaded.proposals.find((item) => item.id === saved.id);
+  assert.equal(listed.signatureData, undefined);
+  assert.match(listed.signatureUrl, new RegExp(`^/api/proposals/${saved.id}/signature\\?v=[0-9a-f]{12}$`));
+  const image = await request(listed.signatureUrl, "employee");
+  assert.equal(image.status, 200);
+  assert.equal(image.headers.get("content-type"), "image/png");
+  assert.equal(Buffer.from(await image.arrayBuffer()).toString("base64"), signatureData.slice("data:image/png;base64,".length));
+  assert.equal((await request(listed.signatureUrl, "employee-two")).status, 403);
   assert.equal(loaded.proposals.find((item) => item.id === saved.id).signatureName, payload.signatureName);
   const documentUrl = `/api/proposals/${saved.id}/document`;
   const preview = await request(`${documentUrl}?format=html`, "employee");

@@ -735,3 +735,51 @@ test("product receiving requires quantity and both evidence photos", async () =>
     fixture.cleanup();
   }
 });
+
+// Images (product photo, signatures) live in production-files/images; production-orders.json keeps only markers.
+async function getOrderList(api) {
+  const req = { method: "GET", url: "/api/production", user, async *[Symbol.asyncIterator]() {} };
+  const res = {};
+  await api.handle(req, res);
+  return res;
+}
+
+test("order images are stored as files but still returned in full", async () => {
+  const photo = "data:image/png;base64,UHJvZHVjdFBob3Rv";
+  const signature = "data:image/png;base64,U2lnbmF0dXJl";
+  const approvalSignature = "data:image/png;base64,QXBwcm92YWw=";
+  const legacy = { ...order("approval-1"), proposal: { productCode: "SP-001", productName: "Sản phẩm", quantity: 100, productImage: photo, signatureData: signature }, approvals: { "approval-1": { name: "Duyệt", signatureData: approvalSignature } } };
+  const fixture = setup(legacy, "approval-1");
+  const imagesDirectory = path.join(path.dirname(fixture.orderFile), "production-files", "images");
+  try {
+    const list = await getOrderList(fixture.api);
+    assert.equal(list.status, 200);
+    const listed = list.body.orders.find((item) => item.id === "order-1");
+    assert.equal(listed.proposal.productImage, photo);
+    assert.equal(listed.proposal.signatureData, signature);
+    // Legacy data was moved out of the JSON on first read.
+    const stored = fs.readFileSync(fixture.orderFile, "utf8");
+    assert.ok(!stored.includes("data:image"), "no inline images left in production-orders.json");
+    assert.match(JSON.parse(stored)[0].proposal.productImage, /^stored-image:order-1-product-[0-9a-f]{16}\.txt$/);
+    assert.equal(fs.readdirSync(imagesDirectory).length, 3);
+
+    // A stray image file that no order references is removed on the next save.
+    fs.writeFileSync(path.join(imagesDirectory, "orphan.txt"), "data:image/png;base64,AA==");
+    setAssignments(fixture, { create: [user.id] });
+    const created = await postCreate(fixture.api, {
+      date: "2026-11-27", productCode: "SP-NEW-2", productName: "Sản phẩm mới", reason: "Đề xuất", quantity: "5", fabricNorm: "1",
+      sampleStatus: "Có", patternStatus: "Có", imageStatus: "Có", sampleSize: "S", productImage: "data:image/png;base64,TmV3UGhvdG8=",
+      signatureName: "Người lập", signatureData: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB", sizeColumns: ["S"], technicalRows: [{ color: "Đỏ", sizes: ["5"] }],
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.order.proposal.productImage, "data:image/png;base64,TmV3UGhvdG8=");
+    assert.ok(!fs.readFileSync(fixture.orderFile, "utf8").includes("data:image"));
+    const files = fs.readdirSync(imagesDirectory);
+    assert.ok(!files.includes("orphan.txt"));
+    assert.equal(files.length, 5);
+    const relisted = (await getOrderList(fixture.api)).body.orders.find((item) => item.id === created.body.order.id);
+    assert.equal(relisted.proposal.productImage, "data:image/png;base64,TmV3UGhvdG8=");
+  } finally {
+    fixture.cleanup();
+  }
+});

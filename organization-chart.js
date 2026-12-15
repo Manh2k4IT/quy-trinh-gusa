@@ -62,6 +62,8 @@ function openWelcomeImage() {
   const onWelcomeKeydown = (event) => {
     if (event.key === "Escape") closeWelcomeImage();
   };
+  const welcomeImage = loginImageWelcome.querySelector("img[data-src]");
+  if (welcomeImage && !welcomeImage.getAttribute("src")) welcomeImage.src = welcomeImage.dataset.src;
   loginImageWelcome.hidden = false;
   closeButton?.focus({ preventScroll: true });
   closeButton?.addEventListener("click", closeWelcomeImage);
@@ -287,6 +289,9 @@ function presentationFace(person, className) {
     image.src = person.avatar;
     image.alt = "";
     image.loading = "lazy";
+    image.decoding = "async";
+    image.width = 96;
+    image.height = 96;
     image.addEventListener("error", () => { image.remove(); initial(); });
     face.append(image);
   } else initial();

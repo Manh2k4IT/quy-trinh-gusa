@@ -2,10 +2,12 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const zlib = require("node:zlib");
 const { cert, getApps, initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getMessaging } = require("firebase-admin/messaging");
 const { proposalReportItems, attendanceReportItems } = require("./report-notification-data");
+const { createJsonFileCache } = require("./json-file-cache");
 const proposalDocument = require("./proposal-document");
 const { createProposalPdf } = require("./proposal-document-pdf");
 const { renderProposalPages } = require("./proposal-document-image");
@@ -269,6 +271,8 @@ const serverOnlyScripts = new Set([
   "documents.js",
   "document-thumbnail-worker.js",
   "evidence-image-worker.js",
+  "avatar-thumbnail-worker.js",
+  "json-file-cache.js",
   "salaries.js",
   "cash-vouchers.js",
   "mvgsm.js",
@@ -646,7 +650,9 @@ function serveStatic(req, res) {
       // file không có số phiên bản thì hỏi lại máy chủ bằng ETag — chưa đổi thì chỉ trả 304, không gửi lại nội dung.
       const versioned = new URL(req.url, "http://localhost").searchParams.has("v");
       const etag = `W/"${stats.size.toString(36)}-${Math.floor(stats.mtimeMs).toString(36)}"`;
-      const cacheControl = versioned ? "public, max-age=2592000, immutable" : "no-cache";
+      const cacheControl = versioned
+        ? "public, max-age=2592000, immutable"
+        : longCacheMediaExtensions.has(streamedExtension) ? "public, max-age=86400, stale-while-revalidate=604800" : "no-cache";
       if (!versioned && req.headers["if-none-match"] === etag) {
         res.writeHead(304, { ETag: etag, "Cache-Control": cacheControl });
         return res.end();
@@ -682,7 +688,8 @@ function serveStatic(req, res) {
         '<meta name="apple-mobile-web-app-title" content="Gusa Quy Trinh">',
         '<link rel="icon" type="image/png" sizes="32x32" href="/app-icons/favicon.png?v=20261016">',
         '<link rel="apple-touch-icon" sizes="180x180" href="/app-icons/apple-touch-icon.png?v=20261016">',
-        '<script defer src="/web-push.bundle.js"></script>',
+        `<script src="/shared-fetch.js?v=${staticAssetVersion("shared-fetch.js")}"></script>`,
+        `<script defer src="/web-push.bundle.js?v=${staticAssetVersion("web-push.bundle.js")}"></script>`,
       ].join("");
       const withWebPush = html.includes("</head>")
         ? html.replace("</head>", `${additions}</head>`)
@@ -813,17 +820,64 @@ async function inviteUser(req, res) {
   res.end(JSON.stringify({ user }));
 }
 
+// JSON lớn được nén gzip mức nhanh (mức 1) trên luồng phụ, không chặn máy chủ; JSON nhỏ gửi thẳng.
+const GZIP_MIN_BYTES = 8 * 1024;
+const GZIP_MAX_BYTES = 4 * 1024 * 1024;
 function sendJson(res, status, payload) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-  res.end(JSON.stringify(payload));
+  const body = JSON.stringify(payload);
+  const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+  const acceptsGzip = /\bgzip\b/.test(String(res.req?.headers?.["accept-encoding"] || ""));
+  if (!acceptsGzip || body.length < GZIP_MIN_BYTES || body.length > GZIP_MAX_BYTES) {
+    res.writeHead(status, headers);
+    return res.end(body);
+  }
+  zlib.gzip(body, { level: 1 }, (error, zipped) => {
+    if (res.headersSent || res.destroyed) return;
+    if (error) {
+      res.writeHead(status, headers);
+      return res.end(body);
+    }
+    res.writeHead(status, { ...headers, "Content-Encoding": "gzip", Vary: "Accept-Encoding", "Content-Length": zipped.length });
+    res.end(zipped);
+  });
 }
 
+// Mã phiên bản theo nội dung file, để trình duyệt giữ bản tải về lâu dài và chỉ tải lại khi file đổi.
+const longCacheMediaExtensions = new Set([".mp3", ".wav", ".ogg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ico", ".woff", ".woff2"]);
+const staticAssetVersions = new Map();
+function staticAssetVersion(name) {
+  const filePath = path.join(__dirname, name);
+  try {
+    const stats = fs.statSync(filePath);
+    const known = staticAssetVersions.get(name);
+    if (known && known.mtimeMs === stats.mtimeMs && known.size === stats.size) return known.version;
+    const version = crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex").slice(0, 10);
+    staticAssetVersions.set(name, { mtimeMs: stats.mtimeMs, size: stats.size, version });
+    return version;
+  } catch {
+    return "0";
+  }
+}
+
+// Chấm công: đọc file một lần, dùng lại tới khi file đổi (json-file-cache.js).
+const attendanceStore = createJsonFileCache(attendancePath, { prepare: (data) => (data && typeof data === "object" && !Array.isArray(data) ? data : {}), missing: {} });
+
+// Bản sao riêng: được sửa rồi lưu bằng saveAttendance.
 function getAttendance() {
   try {
-    const data = JSON.parse(fs.readFileSync(attendancePath, "utf8"));
-    return data && typeof data === "object" ? data : {};
+    return attendanceStore.get();
   } catch (error) {
-    if (error.code !== "ENOENT") console.error(error);
+    console.error(error);
+    return {};
+  }
+}
+
+// Bản dùng chung, CHỈ ĐỌC: cho đếm / lọc / tính số "Mới" mà không phải sao chép cả file.
+function peekAttendance() {
+  try {
+    return attendanceStore.peek();
+  } catch (error) {
+    console.error(error);
     return {};
   }
 }
@@ -903,9 +957,32 @@ function serveAttendance(req, res) {
   sendJson(res, 200, { month, records });
 }
 
+// Đề xuất: đọc file một lần, dùng lại tới khi file đổi (json-file-cache.js).
+const proposalsStore = createJsonFileCache(proposalsPath, { prepare: prepareProposals, missing: [] });
+
+// Bản sao riêng: được sửa rồi lưu bằng saveProposals.
 function getProposals() {
   try {
-    const data = JSON.parse(fs.readFileSync(proposalsPath, "utf8"));
+    return proposalsStore.get();
+  } catch (error) {
+    console.error(error);
+    return [];
+  }
+}
+
+// Bản dùng chung, CHỈ ĐỌC: cho danh sách, chuông, số "Mới" — không sao chép cả file mỗi yêu cầu.
+function peekProposals() {
+  try {
+    return proposalsStore.peek();
+  } catch (error) {
+    console.error(error);
+    return [];
+  }
+}
+
+// Chuẩn hoá khi file vừa được đọc: chuyển tệp đính kèm cũ ra ngoài, bổ sung vai trò người duyệt.
+function prepareProposals(data) {
+  {
     if (!Array.isArray(data)) return [];
     let migrated = false;
     const light = data.map((item) => {
@@ -921,17 +998,44 @@ function getProposals() {
     });
     if (migrated) fs.writeFileSync(proposalsPath, JSON.stringify(light, null, 2));
     return light;
-  } catch (error) {
-    if (error.code !== "ENOENT") console.error(error);
-    return [];
   }
+}
+
+const signatureVersions = new WeakMap();
+function proposalSignatureUrl(proposal) {
+  let version = signatureVersions.get(proposal);
+  if (!version) {
+    version = crypto.createHash("sha256").update(proposal.signatureData).digest("hex").slice(0, 12);
+    signatureVersions.set(proposal, version);
+  }
+  return `/api/proposals/${encodeURIComponent(proposal.id)}/signature?v=${version}`;
+}
+
+function canOpenProposalFiles(currentUser, proposal) {
+  return proposal.userId === getAttendanceUserKey(currentUser) || isManagementUser(currentUser)
+    || (currentUser.role === "accountant" && (canViewPaymentProposal(currentUser, proposal) || isAccountingTeamProposal(proposal)));
+}
+
+function serveProposalSignature(req, res) {
+  const currentUser = getCurrentUser(req);
+  if (!currentUser || currentUser.status !== "active") return send(res, 403, "Forbidden");
+  const match = /^\/api\/proposals\/([^/]+)\/signature$/.exec(new URL(req.url, "http://localhost").pathname);
+  const proposal = match && peekProposals().find((item) => item.id === decodeURIComponent(match[1]));
+  if (!proposal) return send(res, 404, "Không tìm thấy đề xuất.");
+  if (!canOpenProposalFiles(currentUser, proposal)) return send(res, 403, "Forbidden");
+  const parsed = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(proposal.signatureData || "");
+  if (!parsed) return send(res, 404, "Không có chữ ký.");
+  const body = Buffer.from(parsed[1], "base64");
+  // Đường dẫn có ?v= theo nội dung chữ ký nên trình duyệt được giữ lâu.
+  res.writeHead(200, { "Content-Type": "image/png", "Content-Length": body.length, "Cache-Control": "private, max-age=2592000, immutable", "X-Content-Type-Options": "nosniff" });
+  res.end(body);
 }
 
 async function serveProposalAttachment(req, res) {
   const currentUser = getCurrentUser(req);
   if (!currentUser || currentUser.status !== "active") return send(res, 403, "Forbidden");
   const match = /^\/api\/proposals\/([^/]+)\/attachment\/(payment|late|evidence)/.exec(new URL(req.url, "http://localhost").pathname);
-  const proposal = match && getProposals().find((item) => item.id === decodeURIComponent(match[1]));
+  const proposal = match && peekProposals().find((item) => item.id === decodeURIComponent(match[1]));
   if (!proposal) return send(res, 404, "Không tìm thấy đề xuất.");
   if (proposal.userId !== getAttendanceUserKey(currentUser) && !isManagementUser(currentUser) && !(currentUser.role === "accountant" && (canViewPaymentProposal(currentUser, proposal) || isAccountingTeamProposal(proposal)))) return send(res, 403, "Forbidden");
   const dataUrl = attachments.read(proposal.id, match[2]);
@@ -1028,7 +1132,7 @@ function canViewAccountingReports(user) {
   return (isManagementUser(user) && user.role !== "hr") || user?.role === "accountant";
 }
 
-function getReportNotificationReports(currentUser, proposals = getProposals(), attendance = getAttendance()) {
+function getReportNotificationReports(currentUser, proposals = peekProposals(), attendance = peekAttendance()) {
   const reports = {};
   if (isManagementUser(currentUser)) {
     Object.assign(reports, attendanceReportItems([...users.values()].filter((user) => user.status === "active"), attendance, proposals));
@@ -1203,6 +1307,8 @@ async function sendZaloPlanToGroup(proposal) {
 }
 
 function submitExpiredPlans() {
+  // Chạy kèm nhiều yêu cầu: chỉ sao chép dữ liệu khi thật sự có kế hoạch đang chờ thành viên chọn.
+  if (!peekProposals().some((proposal) => proposal.type === "schedule-change" && proposal.status === "collecting")) return;
   const proposals = getProposals();
   const submitted = proposals.filter(submitPlanIfReady);
   if (!submitted.length) return;
@@ -1324,23 +1430,25 @@ function serveProposals(req, res) {
   const scope = requestUrl.searchParams.get("scope");
   const canViewPaymentReport = canViewAccountingReports(currentUser);
   const proposals = scope === "all"
-    ? isManagementUser(currentUser) ? getProposals().filter((proposal) => proposal.status !== "collecting" && (currentUser.role !== "hr" || proposal.type !== "payment")) : null
+    ? isManagementUser(currentUser) ? peekProposals().filter((proposal) => proposal.status !== "collecting" && (currentUser.role !== "hr" || proposal.type !== "payment")) : null
     : scope === "accounting-team"
-      ? canViewAccountingReports(currentUser) ? getProposals().filter(isAccountingTeamProposal) : null
+      ? canViewAccountingReports(currentUser) ? peekProposals().filter(isAccountingTeamProposal) : null
     : scope === "payment-report"
       ? canViewPaymentReport
-        ? getProposals().filter((proposal) => canViewPaymentProposal(currentUser, proposal))
+        ? peekProposals().filter((proposal) => canViewPaymentProposal(currentUser, proposal))
         : null
       : scope === "review-queue"
         ? isManagementUser(currentUser) || currentUser.role === "accountant"
-          ? getProposals().filter((proposal) => isProposalReviewer(currentUser, proposal))
+          ? peekProposals().filter((proposal) => isProposalReviewer(currentUser, proposal))
           : null
-        : getProposals().filter((proposal) => proposal.userId === getAttendanceUserKey(currentUser));
+        : peekProposals().filter((proposal) => proposal.userId === getAttendanceUserKey(currentUser));
   if (!proposals) return send(res, 403, "Forbidden");
   const enrichedProposals = proposals.map((proposal) => {
     const proposer = users.get(proposal.userId);
     return {
       ...attachments.withUrls(proposal),
+      // Chữ ký chiếm ~90% dung lượng một đề xuất: gửi đường dẫn, trình duyệt chỉ tải khi hiện ảnh.
+      ...(proposal.signatureData ? { signatureData: undefined, signatureUrl: proposalSignatureUrl(proposal) } : {}),
       ...(proposal.type === "payment" ? { paymentFlow: getPaymentFlow(proposal), paymentStage: getPaymentStage(proposal) } : {}),
       userName: proposal.userName || proposer?.name || proposer?.email || "Nhân viên",
       userEmail: proposal.userEmail || proposer?.email || "",
@@ -1395,12 +1503,12 @@ function announceDataChange(kind) {
 }
 
 function saveProposals(proposals) {
-  fs.writeFileSync(proposalsPath, JSON.stringify(proposals, null, 2));
+  proposalsStore.write(proposals);
   announceDataChange("proposals");
 }
 
 function saveAttendance(attendance) {
-  fs.writeFileSync(attendancePath, JSON.stringify(attendance, null, 2));
+  attendanceStore.write(attendance);
   announceDataChange("attendance");
 }
 
@@ -1998,7 +2106,7 @@ function serveNotifications(req, res) {
   const currentUser = getCurrentUser(req);
   if (!currentUser || currentUser.status !== "active") return sendJson(res, 200, { items: [] });
   const items = [];
-  const proposals = getProposals();
+  const proposals = peekProposals();
   if (isManagementUser(currentUser) && zaloClient.getStatus().needsReauth) {
     items.push({ id: "zalo-reauth", kind: "action", title: "Zalo OA mất kết nối", text: "Thông báo Zalo đang tạm dừng. Bấm để cấp quyền lại Zalo OA.", url: "/zalo/connect", time: new Date().toISOString() });
   }
@@ -2683,7 +2791,7 @@ function serveAttendanceOverview(req, res) {
   const from = requestUrl.searchParams.get("from") || "";
   const to = requestUrl.searchParams.get("to") || "";
   const range = /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) && from <= to && Date.parse(to) - Date.parse(from) <= 366 * 86400000 ? { from, to } : null;
-  const attendance = getAttendance();
+  const attendance = peekAttendance();
   const overview = [...users.values()].filter((user) => user.status === "active").map((user) => ({
     id: user.id,
     name: user.name || user.email,
@@ -2691,14 +2799,14 @@ function serveAttendanceOverview(req, res) {
     picture: user.picture || "",
     records: Object.fromEntries(Object.entries(attendance[user.id] || {}).filter(([date]) => (range ? date >= range.from && date <= range.to : date.startsWith(month)))),
   }));
-  const proposals = getProposals();
+  const proposals = peekProposals();
   const lateProposalReviews = proposals
     .filter((proposal) => proposal.type === "late" && ["approved", "rejected"].includes(proposal.status) && proposal.date?.startsWith(month))
     .map(({ userId, date, status }) => ({ userId, date, status }));
   const reportKey = ["online", "late"].includes(requestUrl.searchParams.get("report")) ? requestUrl.searchParams.get("report") : "overview";
   sendJson(res, 200, {
     month, users: overview, lateProposalReviews,
-    reportNotificationSnapshot: { accountId: getAttendanceUserKey(currentUser), reportKey, items: getReportNotificationReports(currentUser, proposals, attendance)[reportKey] },
+    reportNotificationSnapshot: { accountId: getAttendanceUserKey(currentUser), reportKey, items: getReportNotificationReports(currentUser)[reportKey] },
   });
 }
 
@@ -2895,13 +3003,96 @@ function getOrganizationProfiles() {
   }
 }
 
+// Thành viên sơ đồ tổ chức (có ảnh đại diện bên trong): đọc file một lần, dùng lại tới khi file đổi.
+const organizationMembersStore = createJsonFileCache(organizationMembersPath, { missing: {}, prepare: (data) => (data && typeof data === "object" && !Array.isArray(data) ? data : {}) });
+
+// Bản sao riêng: được sửa rồi lưu bằng organizationMembersStore.write.
 function getOrganizationMembers() {
   try {
-    return JSON.parse(fs.readFileSync(organizationMembersPath, "utf8"));
+    return organizationMembersStore.get();
   } catch (error) {
-    if (error.code !== "ENOENT") console.error(error);
+    console.error(error);
     return {};
   }
+}
+
+// Bản dùng chung, CHỈ ĐỌC: cho danh sách, sơ đồ, ảnh đại diện.
+function peekOrganizationMembers() {
+  try {
+    return organizationMembersStore.peek();
+  } catch (error) {
+    console.error(error);
+    return {};
+  }
+}
+
+// Ảnh thu nhỏ cho sơ đồ (mặt người hiện 19–31px): cạnh ngắn 96px, JPEG vài KB thay vì ảnh gốc hàng trăm KB.
+// Lưu trên đĩa theo dấu vân tay nội dung ảnh gốc nên không bao giờ cần làm lại; làm trong tiến trình con (mupdf).
+const AVATAR_THUMB_EDGE = 96;
+const avatarThumbsDirectory = path.join(dataDirectory, "organization-avatar-thumbs");
+const avatarHashes = new WeakMap();
+const avatarThumbJobs = new Map();
+function avatarHash(member) {
+  let hash = avatarHashes.get(member);
+  if (!hash) {
+    hash = crypto.createHash("sha256").update(String(member.avatar || "")).digest("hex").slice(0, 16);
+    avatarHashes.set(member, hash);
+  }
+  return hash;
+}
+function avatarThumbPath(hash) {
+  return path.join(avatarThumbsDirectory, `${hash}-${AVATAR_THUMB_EDGE}.jpg`);
+}
+// Trả về đường dẫn file ảnh thu nhỏ (tạo nếu chưa có), hoặc "" nếu ảnh không đọc được.
+function ensureAvatarThumbnail(avatar, hash) {
+  const target = avatarThumbPath(hash);
+  if (fs.existsSync(target)) return Promise.resolve(target);
+  if (avatarThumbJobs.has(hash)) return avatarThumbJobs.get(hash);
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s.exec(avatar);
+  if (!match) return Promise.resolve("");
+  fs.mkdirSync(avatarThumbsDirectory, { recursive: true });
+  const job = new Promise((resolve) => {
+    const child = require("node:child_process").fork(path.join(__dirname, "avatar-thumbnail-worker.js"), [], { execArgv: ["--max-old-space-size=192"], stdio: ["ignore", "inherit", "inherit", "ipc"] });
+    let settled = false;
+    const finish = (ok, reason) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (!child.killed) child.kill();
+      if (!ok && reason) console.warn("Avatar thumbnail skipped:", reason);
+      avatarThumbJobs.delete(hash);
+      resolve(ok && fs.existsSync(target) ? target : "");
+    };
+    const timer = setTimeout(() => finish(false, "timeout"), 20000);
+    child.once("message", (message) => finish(Boolean(message?.ok), message?.error));
+    child.once("error", (error) => finish(false, error.message));
+    child.once("exit", (code) => finish(code === 0, code === 0 ? "" : `exit ${code}`));
+    child.send({ base64: match[2], mime: match[1], target, edge: AVATAR_THUMB_EDGE });
+  });
+  avatarThumbJobs.set(hash, job);
+  return job;
+}
+// Sau khi khởi động: làm sẵn ảnh thu nhỏ cho mọi ảnh đại diện cũ (lần lượt, nền) và xoá ảnh thu nhỏ không còn dùng.
+async function prepareAvatarThumbnails() {
+  const wanted = new Map();
+  for (const members of Object.values(peekOrganizationMembers())) {
+    for (const member of Array.isArray(members) ? members : []) {
+      if (String(member.avatar || "").startsWith("data:image/")) wanted.set(avatarHash(member), member.avatar);
+    }
+  }
+  let made = 0;
+  for (const [hash, avatar] of wanted) {
+    if (fs.existsSync(avatarThumbPath(hash))) continue;
+    if (await ensureAvatarThumbnail(avatar, hash)) made++;
+  }
+  try {
+    for (const name of fs.readdirSync(avatarThumbsDirectory)) {
+      if (!wanted.has(name.split("-")[0])) fs.rmSync(path.join(avatarThumbsDirectory, name), { force: true });
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") console.error("Avatar thumbnail cleanup failed:", error.message);
+  }
+  if (made) console.log(`Avatar thumbnails prepared: ${made}`);
 }
 
 function isValidOrganizationNodeId(nodeId) {
@@ -2913,7 +3104,7 @@ function serveOrganizationMembers(req, res, nodeId) {
   const currentUser = getCurrentUser(req);
   if (!currentUser || currentUser.status !== "active") return send(res, 403, "Forbidden");
   if (!isValidOrganizationNodeId(nodeId)) return sendJson(res, 200, { members: [] });
-  sendJson(res, 200, { members: getOrganizationMembers()[nodeId] || [] });
+  sendJson(res, 200, { members: peekOrganizationMembers()[nodeId] || [] });
 }
 
 // Org chart overview: head count plus up to five faces per node. Data-URL avatars are
@@ -2922,14 +3113,14 @@ function organizationAvatarUrl(nodeId, member) {
   const avatar = String(member.avatar || "");
   if (/^https?:\/\//i.test(avatar)) return avatar;
   if (!avatar.startsWith("data:image/")) return "";
-  return `/api/organization-member-avatar/${encodeURIComponent(nodeId)}/${encodeURIComponent(member.id)}?v=${avatar.length}`;
+  return `/api/organization-member-avatar/${encodeURIComponent(nodeId)}/${encodeURIComponent(member.id)}?v=${avatarHash(member)}&size=${AVATAR_THUMB_EDGE}`;
 }
 
 function serveOrganizationMembersSummary(req, res) {
   const currentUser = getCurrentUser(req);
   if (!currentUser || currentUser.status !== "active") return send(res, 403, "Forbidden");
   const summary = {};
-  Object.entries(getOrganizationMembers()).forEach(([nodeId, members]) => {
+  Object.entries(peekOrganizationMembers()).forEach(([nodeId, members]) => {
     if (!Array.isArray(members) || !members.length) return;
     const active = members.filter((member) => (member.status || "working") !== "former");
     summary[nodeId] = {
@@ -2940,15 +3131,27 @@ function serveOrganizationMembersSummary(req, res) {
   sendJson(res, 200, { summary });
 }
 
-function serveOrganizationMemberAvatar(req, res, path) {
+async function serveOrganizationMemberAvatar(req, res, avatarPath) {
   const currentUser = getCurrentUser(req);
   if (!currentUser || currentUser.status !== "active") return send(res, 403, "Forbidden");
-  const [nodeId, memberId] = path.split("?")[0].split("/").map((part) => decodeURIComponent(part || ""));
-  const member = (getOrganizationMembers()[nodeId] || []).find((item) => item.id === memberId);
-  const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(String(member?.avatar || ""));
+  const [pathPart, query = ""] = avatarPath.split("?");
+  const [nodeId, memberId] = pathPart.split("/").map((part) => decodeURIComponent(part || ""));
+  const member = (peekOrganizationMembers()[nodeId] || []).find((item) => item.id === memberId);
+  const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/is.exec(String(member?.avatar || ""));
   if (!match) return send(res, 404, "Not found");
+  const params = new URLSearchParams(query);
+  // Đường dẫn có ?v=<dấu vân tay ảnh> nên trình duyệt được giữ lâu; đổi ảnh là đổi đường dẫn.
+  const cacheControl = params.get("v") === avatarHash(member) ? "private, max-age=2592000, immutable" : "private, max-age=86400";
+  if (params.get("size") === String(AVATAR_THUMB_EDGE)) {
+    const thumbnail = await ensureAvatarThumbnail(member.avatar, avatarHash(member));
+    if (thumbnail) {
+      const data = fs.readFileSync(thumbnail);
+      res.writeHead(200, { "Content-Type": "image/jpeg", "Content-Length": data.length, "Cache-Control": cacheControl });
+      return res.end(data);
+    }
+  }
   const data = Buffer.from(match[2], "base64");
-  res.writeHead(200, { "Content-Type": match[1], "Content-Length": data.length, "Cache-Control": "private, max-age=86400" });
+  res.writeHead(200, { "Content-Type": match[1], "Content-Length": data.length, "Cache-Control": cacheControl });
   res.end(data);
 }
 
@@ -3004,7 +3207,8 @@ async function updateOrganizationMember(req, res, nodeId) {
   if (index === -1) members.push(cleanMember);
   else members[index] = cleanMember;
   membersByNode[nodeId] = members;
-  fs.writeFileSync(organizationMembersPath, JSON.stringify(membersByNode, null, 2));
+  organizationMembersStore.write(membersByNode);
+  if (cleanMember.avatar.startsWith("data:image/")) ensureAvatarThumbnail(cleanMember.avatar, avatarHash(cleanMember)).catch(() => {});
   sendJson(res, 200, { member: cleanMember, members, nodeId });
 }
 
@@ -3016,7 +3220,7 @@ function deleteOrganizationMember(req, res, nodeId, memberId) {
   const nextMembers = members.filter((member) => member.id !== memberId);
   if (nextMembers.length === members.length) return send(res, 404, "Không tìm thấy thành viên");
   membersByNode[nodeId] = nextMembers;
-  fs.writeFileSync(organizationMembersPath, JSON.stringify(membersByNode, null, 2));
+  organizationMembersStore.write(membersByNode);
   sendJson(res, 200, { members: nextMembers });
 }
 
@@ -3200,6 +3404,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && req.url.startsWith("/api/proposals?")) return serveProposals(req, res);
     if (req.method === "GET" && /^\/api\/proposals\/[^/]+\/document(?:\?|$)/.test(req.url)) return await serveProposalDocument(req, res);
     if (req.method === "GET" && /^\/api\/proposals\/[^/]+\/attachment\/(?:payment|late|evidence)(?:\?|$)/.test(req.url)) return await serveProposalAttachment(req, res);
+    if (req.method === "GET" && /^\/api\/proposals\/[^/]+\/signature(?:\?|$)/.test(req.url)) return serveProposalSignature(req, res);
     if (req.method === "POST" && req.url === "/api/proposals") return await createProposal(req, res);
     if (req.method === "POST" && req.url === "/api/proposals/status") return await updateProposalStatus(req, res);
     if (req.method === "POST" && req.url === "/api/proposals/seen") return await markProposalSeen(req, res);
@@ -3239,7 +3444,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && req.url === "/api/organization-members-summary") return serveOrganizationMembersSummary(req, res);
     if (req.method === "GET" && req.url.startsWith("/api/organization-member-avatar/")) {
-      return serveOrganizationMemberAvatar(req, res, req.url.slice("/api/organization-member-avatar/".length));
+      return await serveOrganizationMemberAvatar(req, res, req.url.slice("/api/organization-member-avatar/".length));
     }
     if (req.method === "GET" && req.url.startsWith("/api/organization-members/")) {
       return serveOrganizationMembers(req, res, decodeURIComponent(req.url.slice("/api/organization-members/".length)));
@@ -3332,6 +3537,8 @@ server.on("error", (error) => {
 
 server.listen(port, "0.0.0.0", () => {
   console.log(`Gusa Quy Trinh: http://localhost:${port}`);
+  // Làm sẵn ảnh thu nhỏ cho ảnh đại diện cũ, chạy nền sau khi máy chủ đã nhận yêu cầu.
+  setTimeout(() => prepareAvatarThumbnails().catch((error) => console.error("Avatar thumbnails failed:", error.message)), 5000).unref();
   if (process.env.ZALO_LIST_GROUPS === "1") {
     zaloClient.listGroups()
       .then((groups) => console.log("Zalo GMF groups:", JSON.stringify(groups)))

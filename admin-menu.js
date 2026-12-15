@@ -243,21 +243,34 @@ function initializeBrowserNavigation() {
 }
 
 initializeBrowserNavigation();
-const proposalVoiceAudios = {
-  general: new Audio('ban_co_de_xuat_moi_tu_nhan_su_trong_danh_muc_de_1e969bce-ab7b-4812-a7cd-a61a981e15cd.mp3'),
-  leave: new Audio('ban_co_de_xuat_nghi_co_phep_tu_nhan_su_83c37535-136e-4f99-8602-573ecd286adb.mp3'),
-  unauthorizedLeave: new Audio('ban_co_de_xuat_nghi_khong_phep_tu_nhan_su_c3d170f6-08a2-470e-9fd4-44fa8e15a6d5.mp3'),
-  late: new Audio('ban_co_de_xuat_di_tre_tu_nhan_su_8a90c570-7e7e-4958-831a-2f1d2b366c80.mp3'),
-  earlyLeave: new Audio('ban_co_de_xuat_ve_som_tu_nhan_su_6a1da0c4-340f-44d5-8fcb-55921a3179c2.mp3'),
-  halfDay: new Audio('ban_co_de_xuat_lam_mot_phan_hai_ngay_tu_nhan_su_fd35d92f-5a9f-437e-a0f0-4df68e3fbd14.mp3'),
-  payment: new Audio('ban_co_de_xuat_moi_tu_nhan_su_trong_danh_muc_de_b5e06310-5fad-4e0d-a280-47d4bca56183.mp3'),
-  paymentDirectToAccountant: new Audio('ban_co_de_xuat_thanh_toan_truc_tiep_tu_nhan_su_59b1405d-69b2-4eb7-aa6e-81bd7f8c45c3.mp3'),
-  paymentApprovedByCeo: new Audio('ban_co_de_xuat_thanh_toan_da_duoc_duyet_tu_ceo_c69e7e0e-7155-40ae-8f27-cd3b676a2493.mp3'),
-  paymentConfirmedByAccountant: new Audio('ke_toan_da_xac_nhan_don_duyet_cua_ban_8e3f1f90-f4ef-49c8-b578-cb2a2b1e3806.mp3'),
-  approved: new Audio('de_xuat_cua_ban_da_duoc_duyet_0f638daa-fee3-4942-adb5-f8242adc7a72 (1).mp3'),
-  rejected: new Audio('de_xuat_cua_ban_da_bi_tu_choi_2a0d6172-489b-4f49-aac2-54f0f765504b.mp3'),
+const proposalVoiceSources = {
+  general: 'ban_co_de_xuat_moi_tu_nhan_su_trong_danh_muc_de_1e969bce-ab7b-4812-a7cd-a61a981e15cd.mp3',
+  leave: 'ban_co_de_xuat_nghi_co_phep_tu_nhan_su_83c37535-136e-4f99-8602-573ecd286adb.mp3',
+  unauthorizedLeave: 'ban_co_de_xuat_nghi_khong_phep_tu_nhan_su_c3d170f6-08a2-470e-9fd4-44fa8e15a6d5.mp3',
+  late: 'ban_co_de_xuat_di_tre_tu_nhan_su_8a90c570-7e7e-4958-831a-2f1d2b366c80.mp3',
+  earlyLeave: 'ban_co_de_xuat_ve_som_tu_nhan_su_6a1da0c4-340f-44d5-8fcb-55921a3179c2.mp3',
+  halfDay: 'ban_co_de_xuat_lam_mot_phan_hai_ngay_tu_nhan_su_fd35d92f-5a9f-437e-a0f0-4df68e3fbd14.mp3',
+  payment: 'ban_co_de_xuat_moi_tu_nhan_su_trong_danh_muc_de_b5e06310-5fad-4e0d-a280-47d4bca56183.mp3',
+  paymentDirectToAccountant: 'ban_co_de_xuat_thanh_toan_truc_tiep_tu_nhan_su_59b1405d-69b2-4eb7-aa6e-81bd7f8c45c3.mp3',
+  paymentApprovedByCeo: 'ban_co_de_xuat_thanh_toan_da_duoc_duyet_tu_ceo_c69e7e0e-7155-40ae-8f27-cd3b676a2493.mp3',
+  paymentConfirmedByAccountant: 'ke_toan_da_xac_nhan_don_duyet_cua_ban_8e3f1f90-f4ef-49c8-b578-cb2a2b1e3806.mp3',
+  approved: 'de_xuat_cua_ban_da_duoc_duyet_0f638daa-fee3-4942-adb5-f8242adc7a72 (1).mp3',
+  rejected: 'de_xuat_cua_ban_da_bi_tu_choi_2a0d6172-489b-4f49-aac2-54f0f765504b.mp3',
 };
-Object.values(proposalVoiceAudios).forEach((audio) => { audio.preload = 'auto'; });
+// Voice files load only the first time one is played, not on every page open.
+const proposalVoiceAudioCache = {};
+const proposalVoiceAudios = new Proxy(proposalVoiceSources, {
+  get(sources, key) {
+    if (!Object.prototype.hasOwnProperty.call(sources, key)) return undefined;
+    if (!proposalVoiceAudioCache[key]) {
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.src = sources[key];
+      proposalVoiceAudioCache[key] = audio;
+    }
+    return proposalVoiceAudioCache[key];
+  },
+});
 let proposalAudioEnabled = localStorage.getItem('gusa-proposal-audio-enabled') !== 'false';
 
 window.playProposalVoiceTest = () => {
@@ -1118,9 +1131,8 @@ if (sidebarScroll) {
         proposalStatus.hidden = false;
       }
       console.error('Không tải được thông tin menu.', error);
-    })
-    // Các mục theo quyền vừa hiện / ẩn làm menu đổi chiều cao: đặt lại vị trí cuộn.
-    .finally(() => requestAnimationFrame(restoreSidebarScroll));
+    });
+    // Vị trí cuộn menu được đặt lại tự động khi menu đổi chiều cao (ResizeObserver/MutationObserver ở trên).
 
   const appShell = document.querySelector('.app-shell');
   const sidebarToggle = document.querySelector('[data-sidebar-toggle]');

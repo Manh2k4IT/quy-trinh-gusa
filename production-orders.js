@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { createJsonFileCache } = require("./json-file-cache");
 
 // QT.SX.01 — từ lập đề xuất sản xuất đến tiếp nhận sản phẩm.
 const stages = {
@@ -59,9 +60,79 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     }
   }
 
-  const getOrders = () => {
-    const orders = readJson(ordersPath, []);
-    return Array.isArray(orders) ? orders.map((order) => {
+  // Ảnh sản phẩm và chữ ký (data:...base64, mỗi ảnh vài trăm KB) được lưu thành file riêng trong production-files/images;
+  // production-orders.json chỉ giữ dấu "stored-image:<tên file>" nên file nhỏ, đọc nhanh. Tên file có dấu vân tay nội dung.
+  const imagesDirectory = path.join(filesDirectory, "images");
+  const imageMarker = "stored-image:";
+  const safeName = (value) => String(value).replace(/[^A-Za-z0-9_-]/g, "_");
+  const imageFields = (order) => {
+    const fields = [];
+    if (order.proposal && typeof order.proposal === "object") fields.push([order.proposal, "productImage", "product"], [order.proposal, "signatureData", "signature"]);
+    for (const [step, approval] of Object.entries(order.approvals || {})) {
+      if (approval && typeof approval === "object") fields.push([approval, "signatureData", `approval-${step}`]);
+    }
+    return fields;
+  };
+  // Sửa trực tiếp các đơn được đưa vào: thay ảnh bằng dấu và ghi ảnh ra file.
+  function externalizeImages(orders) {
+    const referenced = new Set();
+    let changed = false;
+    for (const order of orders) {
+      for (const [holder, key, label] of imageFields(order)) {
+        const value = holder[key];
+        if (typeof value !== "string") continue;
+        if (value.startsWith(imageMarker)) {
+          referenced.add(path.basename(value.slice(imageMarker.length)));
+          continue;
+        }
+        if (!value.startsWith("data:")) continue;
+        const name = `${safeName(order.id)}-${safeName(label)}-${crypto.createHash("sha256").update(value).digest("hex").slice(0, 16)}.txt`;
+        const file = path.join(imagesDirectory, name);
+        if (!fs.existsSync(file)) {
+          fs.mkdirSync(imagesDirectory, { recursive: true });
+          fs.writeFileSync(`${file}.tmp`, value);
+          fs.renameSync(`${file}.tmp`, file);
+        }
+        holder[key] = imageMarker + name;
+        referenced.add(name);
+        changed = true;
+      }
+    }
+    return { referenced, changed };
+  }
+  // Tên file ảnh có dấu vân tay nội dung nên nội dung không bao giờ đổi: giữ ảnh vừa đọc trong bộ nhớ (tối đa 64MB).
+  const imageMemory = new Map();
+  let imageMemoryBytes = 0;
+  function readImage(name) {
+    const remembered = imageMemory.get(name);
+    if (remembered !== undefined) return remembered;
+    const value = fs.readFileSync(path.join(imagesDirectory, name), "utf8");
+    imageMemory.set(name, value);
+    imageMemoryBytes += value.length;
+    for (const [oldName, oldValue] of imageMemory) {
+      if (imageMemoryBytes <= 64 * 1024 * 1024) break;
+      imageMemory.delete(oldName);
+      imageMemoryBytes -= oldValue.length;
+    }
+    return value;
+  }
+  // Điền ảnh trở lại cho các đơn (bản sao) trước khi trả về trang / tạo tài liệu / sửa đơn.
+  function inlineImages(orders) {
+    for (const order of orders) {
+      for (const [holder, key] of imageFields(order)) {
+        const value = holder[key];
+        if (typeof value !== "string" || !value.startsWith(imageMarker)) continue;
+        try {
+          holder[key] = readImage(path.basename(value.slice(imageMarker.length)));
+        } catch (error) {
+          console.error("Production image missing:", value, error.code || error.message);
+          holder[key] = "";
+        }
+      }
+    }
+    return orders;
+  }
+  const normalizeOrder = (order) => {
       const status = ["transfer-draft", "washing"].includes(order.status) ? "reconcile" : order.status;
       let fabrics = (order.fabrics || []).map((fabric) => ({ ...fabric, cutMeters: fabric.cutMeters ?? fabric.plannedMeters }));
       if (!fabrics.length && status === "reconcile") {
@@ -72,9 +143,66 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
         })).filter((fabric) => fabric.plannedMeters);
       }
       return { ...order, status, fabrics };
-    }) : [];
   };
-  const saveOrders = (orders) => fs.writeFileSync(ordersPath, JSON.stringify(orders, null, 2));
+  // Đọc file một lần, dùng lại tới khi file đổi; dữ liệu cũ còn ảnh bên trong được chuyển ra file ở lần đọc đầu.
+  const ordersStore = createJsonFileCache(ordersPath, {
+    missing: [],
+    prepare: (orders) => {
+      if (!Array.isArray(orders)) return [];
+      if (externalizeImages(orders).changed) fs.writeFileSync(ordersPath, JSON.stringify(orders, null, 2));
+      return orders.map(normalizeOrder);
+    },
+  });
+  // Bản sao đầy đủ (có ảnh): được sửa rồi lưu bằng saveOrders.
+  const getOrders = () => {
+    try {
+      return inlineImages(ordersStore.get());
+    } catch (error) {
+      console.error(error);
+      return [];
+    }
+  };
+  // Danh sách để xem: đọc bản dùng chung, chỉ sao chép phần chứa ảnh rồi điền ảnh (không sao chép cả dữ liệu).
+  const ordersForDisplay = () => {
+    try {
+      return inlineImages(ordersStore.peek().map((order) => ({
+        ...order,
+        ...(order.proposal ? { proposal: { ...order.proposal } } : {}),
+        ...(order.approvals ? { approvals: Object.fromEntries(Object.entries(order.approvals).map(([step, approval]) => [step, approval && typeof approval === "object" ? { ...approval } : approval])) } : {}),
+      })));
+    } catch (error) {
+      console.error(error);
+      return [];
+    }
+  };
+  // Bản dùng chung, không có ảnh, CHỈ ĐỌC: cho đếm việc, chuông, cảnh báo.
+  const viewOrders = () => {
+    try {
+      return ordersStore.peek();
+    } catch (error) {
+      console.error(error);
+      return [];
+    }
+  };
+  const saveOrders = (orders) => {
+    // Chuyển ảnh ra file trên một bản sao: người gọi vẫn dùng tiếp đơn đầy đủ (vd. trả về trang) sau khi lưu.
+    const light = structuredClone(orders);
+    const { referenced } = externalizeImages(light);
+    ordersStore.write(light);
+    // Xoá file ảnh không còn đơn nào dùng (ảnh đã được thay).
+    try {
+      for (const name of fs.readdirSync(imagesDirectory)) {
+        if (!name.endsWith(".txt") || referenced.has(name)) continue;
+        fs.rmSync(path.join(imagesDirectory, name), { force: true });
+        if (imageMemory.has(name)) {
+          imageMemoryBytes -= imageMemory.get(name).length;
+          imageMemory.delete(name);
+        }
+      }
+    } catch (error) {
+      if (error.code !== "ENOENT") console.error("Production image cleanup failed:", error.message);
+    }
+  };
   const getAssignees = () => {
     const saved = readJson(settingsPath, {}).assignees || {};
     const mapped = Object.fromEntries(Object.keys(roles).map((role) => {
@@ -142,7 +270,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
   function canView(user) {
     if (isManagementUser(user) || user.role === "accountant" || getUserRoles(user).length > 0) return true;
     const userId = getUserKey(user);
-    return getOrders().some((order) => Object.keys(completedStepActions).some((step) => canEditCompletedStep(user, order, step)));
+    return viewOrders().some((order) => Object.keys(completedStepActions).some((step) => canEditCompletedStep(user, order, step)));
   }
 
   function editableStagesFor(user, order) {
@@ -742,7 +870,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     const assignees = getAssignees();
     const names = Object.fromEntries([...users.values()].map((item) => [getUserKey(item), item.name || item.email]));
     const payload = {
-      orders: getOrders().map((order) => publicOrder(order, user)),
+      orders: ordersForDisplay().map((order) => publicOrder(order, user)),
       stages,
       stageOrder,
       roles,
@@ -999,7 +1127,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     const user = getCurrentUser(req);
     if (!user || user.status !== "active") return send(res, 403, "Forbidden"), true;
     // Số hồ sơ đang chờ người dùng xử lý — dùng cho chấm đỏ trên menu.
-    if (req.method === "GET" && pathname === "/api/production/count") return sendJson(res, 200, { count: getOrders().filter((order) => canAct(user, order)).length }), true;
+    if (req.method === "GET" && pathname === "/api/production/count") return sendJson(res, 200, { count: viewOrders().filter((order) => canAct(user, order)).length }), true;
     if (!canView(user)) return send(res, 403, "Bạn chưa được phân công trong quy trình sản xuất."), true;
     try {
       if (req.method === "GET" && pathname === "/api/production") serveList(req, res, user);
@@ -1017,12 +1145,12 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
 
   // Hồ sơ đang chờ người dùng xử lý — dùng cho chuông thông báo.
   function pendingFor(user) {
-    return getOrders().filter((order) => canAct(user, order)).map((order) => ({ id: order.id, code: order.code, productCode: order.proposal.productCode, updatedAt: order.updatedAt, step: roles[stageRole(order)].label }));
+    return viewOrders().filter((order) => canAct(user, order)).map((order) => ({ id: order.id, code: order.code, productCode: order.proposal.productCode, updatedAt: order.updatedAt, step: roles[stageRole(order)].label }));
   }
 
   function washLossAlertsFor(user) {
     if (!isManagementUser(user)) return [];
-    return getOrders().filter((order) => order.reconcile?.at && (order.fabrics || []).some((fabric) => washLoss(fabric) > maxWashLoss))
+    return viewOrders().filter((order) => order.reconcile?.at && (order.fabrics || []).some((fabric) => washLoss(fabric) > maxWashLoss))
       .map((order) => {
         const exceeded = order.fabrics.filter((fabric) => washLoss(fabric) > maxWashLoss);
         const details = exceeded.map((fabric) => `${fabric.fabricCode} (${(washLoss(fabric) * 100).toFixed(1)}%)`).join(", ");
