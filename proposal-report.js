@@ -687,7 +687,8 @@ async function load(showFeedback = false) {
         .find((item) => item.dataset.proposalId === displayedProposalId)
         ?.scrollIntoView({ block: 'center' });
     }
-    window.GusaReportNotifications?.markSeen(result.reportNotificationSnapshot);
+    // The plans-only view loads the "all" scope too; it must not mark the whole personnel report as seen.
+    if (!isScheduleReport) window.GusaReportNotifications?.markSeen(result.reportNotificationSnapshot);
     await showProposalNotification(newProposals);
     if (showFeedback) refreshButton.textContent = 'Đã cập nhật';
   } catch (error) {

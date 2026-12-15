@@ -37,3 +37,18 @@ test("check-out and late review changes update report versions", () => {
   const after = attendanceReportItems(users, attendance, []);
   for (const key of ["online", "late", "overview"]) assert.notEqual(after[key][0].version, before[key][0].version);
 });
+
+test("pressing 'Đã xem' or a Zalo retry marker does not make a proposal new again", () => {
+  const proposal = { id: "p1", type: "leave", status: "pending", reason: "initial" };
+  const item = proposalReportItems([proposal])[0];
+  assert.equal(proposalReportItems([{ ...proposal, seenBy: { admin: { name: "Admin", at: "2026-12-15T01:00:00Z" } } }])[0].version, item.version);
+  assert.equal(proposalReportItems([{ ...proposal, zaloFailedAt: "2026-12-15T01:00:00Z" }])[0].version, item.version);
+});
+
+test("proposals without bookkeeping fields keep the version they had before, so no badge resets on deploy", () => {
+  const crypto = require("node:crypto");
+  const proposal = { id: "p1", type: "leave", status: "approved", reason: "x", plan: { members: [{ id: "u", adjustment: "late" }] } };
+  const canonical = (v) => Array.isArray(v) ? v.map(canonical) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])])) : v;
+  const previous = crypto.createHash("sha256").update(JSON.stringify(canonical(proposal))).digest("hex");
+  assert.equal(proposalReportItems([proposal])[0].version, previous);
+});

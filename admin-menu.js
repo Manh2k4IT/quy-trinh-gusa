@@ -612,7 +612,9 @@ function initializeNotificationCenter(user) {
   // Đang ở đúng trang mà thông báo dẫn tới (vd. link Zalo ?proposalId=...) là đã xem thông báo đó.
   const opensCurrentPage = (item) => {
     const target = new URL(item.url, location.origin);
-    if (target.pathname !== location.pathname || !target.search) return false;
+    if (target.pathname !== location.pathname) return false;
+    // A result/announcement pointing at a whole page (e.g. /announcements.html#id) is seen once that page is open.
+    if (!target.search) return item.kind === 'update';
     const current = new URLSearchParams(location.search);
     return [...target.searchParams].every(([key, value]) => current.get(key) === value);
   };

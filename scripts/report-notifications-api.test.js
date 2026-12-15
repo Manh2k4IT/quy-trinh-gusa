@@ -13,6 +13,8 @@ const proposal = { id: "personnel-1", userId: "employee", type: "leave", status:
 const reviewedAt = new Date().toISOString();
 const approvedHalfDay = { id: "approved-half-day", userId: "employee", userName: "employee", type: "half-day", status: "approved", reviewedAt, date: "2026-11-18" };
 const rejectedLeave = { id: "rejected-leave", userId: "employee-two", userName: "employee two", type: "leave", status: "rejected", reviewedAt, date: "2026-11-18", rejectionReason: "Test reason" };
+// A plan still waiting for its members' choices is not on the personnel report page, so it must not be counted as new.
+const collectingPlan = { id: "collecting-plan", userId: "employee", type: "schedule-change", status: "collecting", date: "2099-01-01", plan: { members: [{ id: "employee-two" }] } };
 const payments = [
   { id: "management-payment", userId: "employee", type: "payment", status: "pending", paymentFlow: "ceo", paymentStage: "management" },
   { id: "accounting-payment", userId: "employee", type: "payment", status: "pending", paymentFlow: "ceo", paymentStage: "accounting" },
@@ -31,7 +33,7 @@ test.before(async () => {
   sessions["inactive-session"] = { userId: "inactive", createdAt: Date.now() };
   fs.writeFileSync(path.join(directory, "users.json"), JSON.stringify(users));
   fs.writeFileSync(path.join(directory, "sessions.json"), JSON.stringify(sessions));
-  fs.writeFileSync(path.join(directory, "proposals.json"), JSON.stringify([proposal, ...payments, approvedHalfDay, rejectedLeave]));
+  fs.writeFileSync(path.join(directory, "proposals.json"), JSON.stringify([proposal, ...payments, approvedHalfDay, rejectedLeave, collectingPlan]));
   fs.writeFileSync(path.join(directory, "attendance.json"), JSON.stringify({
     employee: { "2026-10-07": { date: "2026-10-07", workMode: "online", late: true, checkIn: "2026-10-07T03:00:00Z" } },
   }));

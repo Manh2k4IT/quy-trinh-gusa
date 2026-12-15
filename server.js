@@ -1032,7 +1032,8 @@ function getReportNotificationReports(currentUser, proposals = getProposals(), a
   const reports = {};
   if (isManagementUser(currentUser)) {
     Object.assign(reports, attendanceReportItems([...users.values()].filter((user) => user.status === "active"), attendance, proposals));
-    reports.personnel = proposalReportItems(proposals.filter((proposal) => proposal.type !== "payment"));
+    // Same list the personnel report page shows (plans still collecting member choices are not shown there).
+    reports.personnel = proposalReportItems(proposals.filter((proposal) => proposal.type !== "payment" && proposal.status !== "collecting"));
   }
   if (canViewAccountingReports(currentUser)) {
     reports.payment = proposalReportItems(proposals.filter((proposal) => canViewPaymentProposal(currentUser, proposal)));

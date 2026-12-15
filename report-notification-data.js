@@ -12,8 +12,16 @@ function reportItem(id, data) {
   return { id, version: crypto.createHash("sha256").update(JSON.stringify(canonicalValue(data))).digest("hex") };
 }
 
+// Bookkeeping fields that change without the proposal itself changing: who pressed "Đã xem"
+// and the Zalo retry marker. Leaving them in made a viewed proposal show up as "Mới" again.
+const PROPOSAL_BOOKKEEPING_FIELDS = ["seenBy", "zaloFailedAt"];
+
 function proposalReportItems(proposals) {
-  return proposals.map((proposal) => reportItem(proposal.id, proposal));
+  return proposals.map((proposal) => {
+    const data = { ...proposal };
+    for (const field of PROPOSAL_BOOKKEEPING_FIELDS) delete data[field];
+    return reportItem(proposal.id, data);
+  });
 }
 
 function attendanceReportItems(activeUsers, attendance, proposals) {
