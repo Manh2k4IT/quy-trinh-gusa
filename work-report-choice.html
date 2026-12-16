@@ -64,7 +64,7 @@
           (data?.items || []).forEach((item) => {
             const locked = !item.report && item.period?.opensOn && data.date < item.period.opensOn;
             if (locked || (item.report && !item.revision)) return;
-            const frequency = item.template?.schedule?.frequency || 'daily';
+            const frequency = item.template?.schedule?.frequency === 'once' ? 'daily' : item.template?.schedule?.frequency || 'daily';
             // Chỉ đếm báo cáo chưa xem: vào trang loại đó rồi thì số mất, có báo cáo mới mới hiện lại.
             if (frequency in counts && !seen[frequency].has(`${item.template.id}|${item.period.key}|${item.revision ? 'r' : ''}`)) counts[frequency] += 1;
           });

@@ -11,6 +11,8 @@ const extraLabels = { photo: "Ảnh", file: "File", link: "Link", text: "Ghi ch�
 const frequencies = ["daily", "weekly", "monthly"];
 const weekdayNames = ["", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
 const maxPhotosPerItem = 6;
+// Kế hoạch nhân viên tự lên trong Báo cáo ngày: lưu như mẫu báo cáo chỉ giao cho chính người tạo.
+const selfPlanSource = "self-plan";
 const maxPhotoBytes = 3 * 1024 * 1024;
 const maxFilesPerItem = 3;
 const maxFileBytes = 8 * 1024 * 1024;
@@ -31,6 +33,11 @@ const shortDate = (key) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
 function periodOf(template, date) {
   const schedule = template.schedule || { frequency: "daily", weekdays: [1, 2, 3, 4, 5, 6, 7] };
   if ((schedule.startDate && date < schedule.startDate) || (schedule.endDate && date > schedule.endDate)) return null;
+  // Việc làm một lần (kế hoạch tự lên): mở từ ngày tạo tới ngày hạn, một kỳ duy nhất.
+  if (schedule.frequency === "once") {
+    if (!schedule.dueDate || date > schedule.dueDate) return null;
+    return { key: `O:${schedule.dueDate}`, dueDate: schedule.dueDate, label: `Hạn ${shortDate(schedule.dueDate)}`, dueLabel: `ngày ${shortDate(schedule.dueDate)}` };
+  }
   if (schedule.frequency === "weekly") {
     const start = addDays(date, 1 - isoWeekday(date));
     const dueDate = addDays(start, (schedule.weekday || 6) - 1);
@@ -422,8 +429,9 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
         seen.add(`${template.id}|${period.key}`);
         const report = reports.find((item) => item.templateId === template.id && item.periodKey === period.key);
         if (!report && period.dueDate > today) continue;
-        const status = report ? (report.late ? "late" : "submitted") : isLate(template, period, today) ? unsubmittedLate(template, period, today) : "pending";
-        rows.push({ templateId: template.id, templateName: template.name, frequency: template.schedule?.frequency || "daily", periodKey: period.key, periodLabel: period.label, dueDate: period.dueDate, dueLabel: `${period.dueLabel} ${template.deadline}`, status, reportId: report?.id || null, submittedAt: report?.submittedAt || null });
+        const missed = isLate(template, period, today) ? unsubmittedLate(template, period, today) : "pending";
+        const status = report ? (report.late ? "late" : "submitted") : template.optional && missed === "missing" ? "skipped" : missed;
+        rows.push({ templateId: template.id, templateName: template.name, frequency: template.schedule?.frequency || "daily", ...(template.source === selfPlanSource ? { selfPlan: true } : {}), periodKey: period.key, periodLabel: period.label, dueDate: period.dueDate, dueLabel: `${period.dueLabel} ${template.deadline}`, status, reportId: report?.id || null, submittedAt: report?.submittedAt || null });
       }
     }
     // Reports of templates that were removed or no longer apply still belong in the history.
@@ -518,6 +526,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
     for (let date = to; date >= from; date = addDays(date, -1)) {
       for (const user of activeUsers()) {
         for (const { template, period, report } of dueToday(user, date, context)) {
+          if (template.source === selfPlanSource) continue;
           // Skip days before the template existed, and periods that are not due yet unless already submitted.
           const since = startsOn(template);
           if (since && date < since) continue;
@@ -554,7 +563,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
   }
 
   function notificationsFor(user) {
-    return missingToday(user).map(({ template, period }) => ({
+    return missingToday(user).filter(({ template }) => !template.optional).map(({ template, period }) => ({
       id: `work-report-${template.id}-${period.key}`,
       kind: "action",
       // Việc của cả ngày: xếp theo đầu ngày hạn nộp, không lấy giờ hiện tại (trước đây luôn hiện "Vừa xong" và đứng đầu).
@@ -579,7 +588,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
       for (const { template, period, report } of dueToday(user, date, context)) {
         const key = `${getUserKey(user)}|${template.id}|${date}`;
         const deadline = deadlineMinutes(template.deadline);
-        if (report || period.dueDate !== date || sent[key] || minutes < deadline - reminderLeadMinutes || minutes > deadline) continue;
+        if (report || template.optional || period.dueDate !== date || sent[key] || minutes < deadline - reminderLeadMinutes || minutes > deadline) continue;
         sent[key] = new Date(now()).toISOString();
         tasks.push(notify([user], { title: "Nhắc nộp báo cáo công việc", body: `Bạn chưa nộp "${template.name}". Hạn nộp ${template.deadline} hôm nay.`, path: "/work-report.html" }));
       }
@@ -587,6 +596,168 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
     if (tasks.length) writeJson(remindersPath, sent);
     await Promise.allSettled(tasks);
     return tasks.length;
+  }
+
+  // ---- Kế hoạch của tôi: nhân viên tự tạo công việc (cùng các kiểu mục như mẫu báo cáo) và tự đặt hạn ----
+  // Lưu như một mẫu báo cáo chỉ giao cho chính người tạo, nên tự hiện ở "Cần nộp", nộp và xem lại như báo cáo thường.
+  const isSelfPlan = (template) => template.source === selfPlanSource;
+  function validatePlan(payload, user, existing) {
+    const today = getLocalDateKey();
+    const input = payload.schedule || {};
+    const once = input.frequency !== "daily";
+    let base;
+    try {
+      base = validateTemplate({ ...payload, kpi: false, requireBeforeCheckout: false, targets: { userIds: [getUserKey(user)] }, schedule: once ? { frequency: "daily" } : { ...input, frequency: "daily" } });
+    } catch (error) {
+      throw new Error(error.message.replace("tên mẫu báo cáo", "tên công việc").replace("Mẫu báo cáo cần", "Công việc cần").replace("cần nộp báo cáo", "cần làm"));
+    }
+    let schedule = base.schedule;
+    if (once) {
+      const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(input.dueDate || "") ? input.dueDate : "";
+      if (!dueDate) throw new Error("Chọn ngày hạn hoàn thành.");
+      if (dueDate < today && dueDate !== existing?.schedule?.dueDate) throw new Error("Ngày hạn không được ở trước hôm nay.");
+      const started = existing?.schedule?.frequency === "once" && existing.schedule.startDate ? existing.schedule.startDate : today;
+      schedule = { frequency: "once", startDate: started < dueDate ? started : dueDate, dueDate };
+    }
+    return { ...base, kpi: false, requireBeforeCheckout: false, optional: payload.required === false, schedule, source: selfPlanSource, ownerId: getUserKey(user) };
+  }
+  // Tình trạng hiện tại của một kế hoạch: việc một lần theo kỳ hạn của nó; việc hằng ngày theo hôm nay, kèm số ngày đã nộp.
+  function planView(template, reports, today = getLocalDateKey()) {
+    const own = reports.filter((report) => report.userId === template.ownerId && report.templateId === template.id);
+    const statusOf = (period) => {
+      const report = own.find((item) => item.periodKey === period.key) || null;
+      if (report) return { status: report.late ? "late" : "submitted", report };
+      if (!isLate(template, period, today)) return { status: "pending", report };
+      const missed = unsubmittedLate(template, period, today);
+      return { status: template.optional && missed === "missing" ? "skipped" : missed, report };
+    };
+    const schedule = template.schedule;
+    const once = schedule.frequency === "once";
+    const current = once ? periodOf(template, schedule.dueDate) : periodOf(template, today);
+    const state = current ? statusOf(current) : { status: schedule.endDate && schedule.endDate < today ? "ended" : "idle", report: null };
+    const counts = {};
+    if (!once) {
+      counts.due = 0;
+      counts.done = 0;
+      const last = schedule.endDate && schedule.endDate < today ? schedule.endDate : today;
+      const since = startsOn(template) || today;
+      for (let date = since > addDays(last, -89) ? since : addDays(last, -89); date <= last; date = addDays(date, 1)) {
+        const period = periodOf(template, date);
+        if (!period) continue;
+        const { status } = statusOf(period);
+        if (status === "pending") continue;
+        counts.due += 1;
+        if (status === "submitted" || status === "late") counts.done += 1;
+      }
+    }
+    return {
+      id: template.id, name: template.name, deadline: template.deadline, optional: Boolean(template.optional), schedule, items: template.items,
+      ownerId: template.ownerId, createdAt: template.createdAt, updatedAt: template.updatedAt,
+      status: state.status, periodKey: current?.key || null, dueDate: current?.dueDate || null,
+      reportId: state.report?.id || null, submittedAt: state.report?.submittedAt || null, ...counts,
+    };
+  }
+  // Mỗi kỳ đến hạn của kế hoạch tự lên (việc một lần: ngày hạn; hằng ngày: từng ngày có lịch) trong khoảng [from, to]:
+  // theo từng người (chỉ các kỳ đã đến hạn), theo ngày (tối đa 62 ngày cuối khoảng) và theo tuần (thứ 2 – chủ nhật).
+  function planStats(plans, reports, today, from, to) {
+    const weekOf = (date) => addDays(date, 1 - isoWeekday(date));
+    const firstWeek = weekOf(from);
+    const lastDay = addDays(weekOf(to), 6);
+    const blank = () => ({ onTime: 0, late: 0, missing: 0, pending: 0 });
+    const byDate = new Map();
+    const people = new Map();
+    const sent = new Map(reports.map((report) => [`${report.userId}|${report.templateId}|${report.periodKey}`, report]));
+    for (const template of plans) {
+      const begin = startsOn(template) || today;
+      for (let date = begin > firstWeek ? begin : firstWeek; date <= lastDay; date = addDays(date, 1)) {
+        const period = periodOf(template, date);
+        if (!period || period.dueDate !== date) continue;
+        const report = sent.get(`${template.ownerId}|${template.id}|${period.key}`);
+        const missed = date < today || (date === today && isLate(template, period, today));
+        const status = report ? (report.late ? "late" : "onTime") : missed ? (template.optional ? "skipped" : "missing") : "pending";
+        if (date >= from && date <= to && status !== "pending") {
+          const person = people.get(template.ownerId) || { id: template.ownerId, onTime: 0, late: 0, missing: 0, skipped: 0 };
+          person[status] += 1;
+          people.set(template.ownerId, person);
+        }
+        if (status === "skipped") continue;
+        const bucket = byDate.get(date) || blank();
+        bucket[status] += 1;
+        byDate.set(date, bucket);
+      }
+    }
+    const daily = [];
+    for (let date = from < addDays(to, -61) ? addDays(to, -61) : from; date <= to; date = addDays(date, 1)) daily.push({ date, ...(byDate.get(date) || blank()) });
+    const weeks = [];
+    for (let weekStart = firstWeek; weekStart <= to; weekStart = addDays(weekStart, 7)) {
+      const total = blank();
+      for (let offset = 0; offset < 7; offset += 1) {
+        const bucket = byDate.get(addDays(weekStart, offset));
+        if (bucket) Object.keys(total).forEach((key) => { total[key] += bucket[key]; });
+      }
+      weeks.push({ start: weekStart, end: addDays(weekStart, 6), ...total });
+    }
+    return { from, to, today, daily, weeks: weeks.slice(-26), people: [...people.values()] };
+  }
+  async function handlePlanRoutes(req, res, user, manager, pathname) {
+    const key = getUserKey(user);
+    const today = getLocalDateKey();
+    if (pathname === "/api/work-reports/plans/all" && req.method === "GET") {
+      if (!manager) return send(res, 403, "Chỉ Admin, CEO và Quản lý cấp 1 xem được kế hoạch của nhân viên."), true;
+      const reports = getReports();
+      const structure = getStructure();
+      const people = new Map([...users.values()].map((item) => [getUserKey(item), item]));
+      const selfPlans = getTemplates().filter(isSelfPlan);
+      // Khoảng thời gian: ?from=&to= (mặc định tháng này) hoặc ?all=1 (từ kế hoạch đầu tiên tới hết tuần này), tối đa 1 năm.
+      const params = new URL(req.url, "http://localhost").searchParams;
+      const dateParam = (name) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(name) || "") ? params.get(name) : "");
+      let from;
+      let to;
+      if (params.get("all") === "1") {
+        from = selfPlans.map((template) => startsOn(template) || today).sort()[0] || today;
+        to = addDays(today, 7 - isoWeekday(today));
+      } else {
+        from = dateParam("from") || `${today.slice(0, 7)}-01`;
+        to = dateParam("to") || `${today.slice(0, 7)}-${String(daysInMonth(today)).padStart(2, "0")}`;
+      }
+      if (from > to) [from, to] = [to, from];
+      if (from < addDays(to, -365)) from = addDays(to, -365);
+      const plans = selfPlans.map((template) => {
+        const owner = people.get(template.ownerId);
+        return { ...planView(template, reports, today), owner: { id: template.ownerId, name: owner?.name || owner?.email || template.ownerId, picture: owner?.picture || "", active: owner?.status === "active", ...(owner ? placeOf(owner, structure) : { department: "", title: "" }) } };
+      });
+      return sendJson(res, 200, { today, plans, stats: planStats(selfPlans, reports, today, from, to) }), true;
+    }
+    if (pathname === "/api/work-reports/plans" && req.method === "GET") {
+      const reports = getReports();
+      return sendJson(res, 200, { today, plans: getTemplates().filter((template) => isSelfPlan(template) && template.ownerId === key).map((template) => planView(template, reports, today)) }), true;
+    }
+    if (pathname === "/api/work-reports/plans" && req.method === "POST") {
+      const payload = await readBody(req, 200 * 1024);
+      const templates = getTemplates();
+      const existing = payload.id ? templates.find((template) => template.id === payload.id) : null;
+      if (payload.id && (!existing || !isSelfPlan(existing) || existing.ownerId !== key)) return send(res, 404, "Không tìm thấy kế hoạch."), true;
+      if (!existing && templates.filter((template) => isSelfPlan(template) && template.ownerId === key).length >= 300) return send(res, 400, "Bạn có quá nhiều kế hoạch, hãy xóa bớt kế hoạch cũ."), true;
+      let plan;
+      try {
+        const stamp = new Date(now()).toISOString();
+        plan = { id: existing?.id || crypto.randomUUID(), ...validatePlan(payload, user, existing), createdAt: existing?.createdAt || stamp, updatedAt: stamp };
+      } catch (error) {
+        return send(res, 400, error.message), true;
+      }
+      writeJson(templatesPath, existing ? templates.map((item) => (item.id === plan.id ? plan : item)) : [...templates, plan]);
+      return sendJson(res, existing ? 200 : 201, { plan: planView(plan, getReports(), today) }), true;
+    }
+    const planMatch = /^\/api\/work-reports\/plans\/([\w-]+)$/.exec(pathname);
+    if (planMatch && req.method === "DELETE") {
+      const templates = getTemplates();
+      const plan = templates.find((template) => template.id === planMatch[1] && isSelfPlan(template));
+      // Người tạo xóa kế hoạch của mình; Admin/CEO xóa được kế hoạch của bất kỳ ai. Bài đã nộp vẫn giữ trong lịch sử.
+      if (!plan || (plan.ownerId !== key && !manager)) return send(res, 404, "Không tìm thấy kế hoạch."), true;
+      writeJson(templatesPath, templates.filter((template) => template.id !== plan.id));
+      return sendJson(res, 200, { deleted: true }), true;
+    }
+    return false;
   }
 
   async function handle(req, res) {
@@ -603,6 +774,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
       }
       if (req.method === "POST" && pathname === "/api/work-reports") return await submitReport(req, res, user), true;
       if (req.method === "GET" && pathname === "/api/work-reports/history") return sendJson(res, 200, { rows: history(user) }), true;
+      if (pathname.startsWith("/api/work-reports/plans") && await handlePlanRoutes(req, res, user, manager, pathname)) return true;
       if (req.method === "POST" && pathname === "/api/work-reports/kpi/approval") {
         if (!manager) return send(res, 403, "Chỉ Admin, CEO và Quản lý cấp 1 được duyệt KPI."), true;
         const payload = await readBody(req, 8 * 1024);
@@ -653,7 +825,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
       if (req.method === "GET" && pathname === "/api/work-reports/templates") {
         const structure = getStructure();
         const everyone = activeUsers();
-        const templates = getTemplates().map((template) => ({ ...template, recipients: everyone.filter((item) => matches(template, item, structure)).map((item) => item.name || item.email) }));
+        const templates = getTemplates().filter((template) => template.source !== selfPlanSource).map((template) => ({ ...template, recipients: everyone.filter((item) => matches(template, item, structure)).map((item) => item.name || item.email) }));
         return sendJson(res, 200, { templates, departments: structure.departments, positions: structure.positions, users: people() }), true;
       }
       if (req.method === "POST" && pathname === "/api/work-reports/templates") {
@@ -661,6 +833,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
         const templates = getTemplates();
         const existing = templates.find((template) => template.id === payload.id);
         if (existing?.source === "mvgsm") return send(res, 400, "Mẫu này tạo tự động từ Bảng MVGSM tổng. Hãy sửa trong Bảng MVGSM."), true;
+        if (existing?.source === selfPlanSource) return send(res, 400, "Đây là kế hoạch nhân viên tự lên, không sửa ở Mẫu báo cáo."), true;
         const stamp = new Date(now()).toISOString();
         const template = { id: existing?.id || crypto.randomUUID(), ...validateTemplate(payload), createdAt: existing?.createdAt || stamp, updatedAt: stamp };
         writeJson(templatesPath, existing ? templates.map((item) => (item.id === template.id ? template : item)) : [...templates, template]);
@@ -670,6 +843,7 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
       if (req.method === "DELETE" && templateMatch) {
         const templates = getTemplates();
         if (!templates.some((template) => template.id === templateMatch[1])) return send(res, 404, "Không tìm thấy mẫu báo cáo."), true;
+        if (templates.find((template) => template.id === templateMatch[1])?.source === selfPlanSource) return send(res, 400, "Đây là kế hoạch nhân viên tự lên, xóa ở mục Kế hoạch tự lên."), true;
         if (templates.find((template) => template.id === templateMatch[1])?.source === "mvgsm") return send(res, 400, "Mẫu này tạo tự động từ Bảng MVGSM tổng. Hãy xóa người phụ trách trong Bảng MVGSM."), true;
         writeJson(templatesPath, templates.filter((template) => template.id !== templateMatch[1]));
         return sendJson(res, 200, { deleted: true }), true;

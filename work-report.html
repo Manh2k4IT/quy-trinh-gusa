@@ -9,7 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="management.css?v=20261211-dots" />
     <link rel="stylesheet" href="kpi.css?v=20261103-exceed" />
-    <link rel="stylesheet" href="work-report.css?v=20261211-seen1" />
+    <link rel="stylesheet" href="work-report.css?v=20261216-plan17" />
     <link rel="stylesheet" href="friendly-modern.css?v=20261210-5" />
     <link rel="stylesheet" href="capybara-loader.css?v=20261210-3" /><link rel="stylesheet" href="logout-button.css?v=20261210-2" /><link rel="stylesheet" href="bin-button.css?v=20261210-2" /><link rel="stylesheet" href="bell-notification.css?v=20261210-2" /><script src="bin-button.js?v=20261210-1" defer></script>
     <script src="capybara-loader.js?v=20261210-2"></script>
@@ -40,6 +40,7 @@
           <nav class="wr-tabs" data-wr-tabs aria-label="Báo cáo công việc">
             <button type="button" class="is-active" data-wr-tab="mine">📝 Cần nộp</button>
             <button type="button" data-wr-tab="history">🕘 Lịch sử của tôi</button>
+            <button type="button" data-wr-tab="plan" hidden>🗓️ Kế hoạch của tôi</button>
             <button type="button" data-wr-tab="kpi" data-manager-only hidden>📈 Tiến độ KPI</button>
             <button type="button" data-wr-tab="overview" data-manager-only hidden>📊 Theo dõi</button>
             <button type="button" data-wr-tab="templates" data-manager-only hidden>🧩 Mẫu báo cáo</button>
@@ -47,6 +48,7 @@
           </nav>
           <section data-wr-panel="mine"><p class="wr-empty">Đang tải...</p></section>
           <section data-wr-panel="history" hidden></section>
+          <section data-wr-panel="plan" hidden></section>
           <section data-wr-panel="kpi" hidden>
             <div class="wr-kpi-head">
               <div><h2>📈 Tiến độ KPI</h2><p>Báo cáo của các mẫu đánh dấu KPI: tỷ lệ nộp và chỉ số so với chỉ tiêu. <a href="kpi.html">Mở trang Lương &amp; KPI ›</a></p></div>
@@ -64,7 +66,7 @@
     </div>
     <div class="wr-modal" data-wr-modal hidden><div class="wr-modal-card" role="dialog" aria-modal="true"><button class="wr-modal-close" type="button" data-wr-close aria-label="Đóng">×</button><div data-wr-modal-body></div></div></div>
     <script src="kpi.js?v=20261210-freq"></script>
-    <script src="work-report.js?v=20261211-seen1"></script>
+    <script src="work-report.js?v=20261216-plan16"></script>
     <script src="admin-menu.js?v=20261215-bell"></script>
   </body>
 </html>

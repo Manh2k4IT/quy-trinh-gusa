@@ -120,3 +120,8 @@ body.attendance-choice-screen .attendance-choice-grid.has-four { width: min(100%
 .attendance-choice-card > [data-report-due] { z-index: 2; }
 body[data-theme="dark"] .attendance-choice-card > .report-unread-badge { color: #ffb6c0; border-color: #92515a; background: #502c34; }
 body[data-theme="dark"] .attendance-choice-card > .report-unread-badge::after { border-color: #502c34; }
+/* Năm thẻ (Quản lý báo cáo): một hàng trên màn rộng, rồi 3 + 2, 2 thẻ một hàng, điện thoại một cột. */
+body.attendance-choice-screen .attendance-choice-grid.has-five { width: min(100%, 1560px); grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; }
+@media (max-width: 1600px) { body.attendance-choice-screen .attendance-choice-grid.has-five { width: min(100%, 1140px); grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 980px) { body.attendance-choice-screen .attendance-choice-grid.has-five { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { body.attendance-choice-screen .attendance-choice-grid.has-five { grid-template-columns: 1fr; } }

@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="management.css?v=20261211-dots" />
-    <link rel="stylesheet" href="attendance-choice.css?v=20261211-due2" />
+    <link rel="stylesheet" href="attendance-choice.css?v=20261216-five" />
     <link rel="stylesheet" href="friendly-modern.css?v=20261210-5" />
     <link rel="stylesheet" href="capybara-loader.css?v=20261210-3" /><link rel="stylesheet" href="logout-button.css?v=20261210-2" /><link rel="stylesheet" href="bin-button.css?v=20261210-2" /><link rel="stylesheet" href="bell-notification.css?v=20261210-2" /><script src="bin-button.js?v=20261210-1" defer></script>
     <script src="capybara-loader.js?v=20261210-2"></script>
@@ -29,7 +29,7 @@
             <h1>Quản lý báo cáo</h1>
             <p>Chọn loại báo cáo để theo dõi tình hình nộp của nhân viên.</p>
           </div>
-          <div class="attendance-choice-grid has-three has-four" aria-label="Chọn loại báo cáo">
+          <div class="attendance-choice-grid has-three has-four has-five" aria-label="Chọn loại báo cáo">
             <a class="attendance-choice-card" href="work-report.html?view=manage&amp;type=daily">
               <span class="attendance-choice-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="9" y="9" width="30" height="31" rx="3" /><path d="M9 18h30M17 5v8M31 5v8M17 26h6M17 32h12" /></svg></span>
               <span class="attendance-choice-title">Quản lý báo cáo ngày</span>
@@ -52,6 +52,12 @@
               <span class="attendance-choice-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M8 12h20M8 24h14M8 36h24" /><path d="M34 8v8M30 12h8" /><circle cx="36" cy="30" r="7" /><path d="m33 30 2 2 4-4" /></svg></span>
               <span class="attendance-choice-title">Theo dõi tiến độ</span>
               <span class="attendance-choice-description">Xem nhân viên đang làm tới đâu so với mục tiêu trên Bảng công việc, ai đang chậm.</span>
+              <span class="attendance-choice-action">Tiếp tục <span aria-hidden="true">→</span></span>
+            </a>
+            <a class="attendance-choice-card" href="work-report.html?view=plans">
+              <span class="attendance-choice-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="9" y="9" width="30" height="31" rx="3" /><path d="M9 18h30M17 5v8M31 5v8" /><path d="m16 29 4 4 8-8" /><circle cx="35" cy="35" r="6" /><path d="M35 32v3l2 1.5" /></svg></span>
+              <span class="attendance-choice-title">Theo dõi kế hoạch tự lên</span>
+              <span class="attendance-choice-description">Xem công việc nhân viên tự tạo trong Báo cáo ngày: hạn, bắt buộc hay không, ai đã làm xong, ai quá hạn.</span>
               <span class="attendance-choice-action">Tiếp tục <span aria-hidden="true">→</span></span>
             </a>
           </div>

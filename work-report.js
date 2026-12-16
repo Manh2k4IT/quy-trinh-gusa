@@ -36,7 +36,8 @@
   // Loại báo cáo chọn từ trang Báo cáo công việc: ngày, tuần hoặc tháng · KPI.
   const reportTypes = { daily: 'Báo cáo ngày', weekly: 'Báo cáo tuần', monthly: 'Báo cáo tháng · KPI' };
   const reportType = reportTypes[new URLSearchParams(location.search).get('type')] ? new URLSearchParams(location.search).get('type') : '';
-  const ofType = (frequency) => !reportType || (frequency || 'daily') === reportType;
+  // Kế hoạch tự lên làm một lần ("once") thuộc Báo cáo ngày.
+  const ofType = (frequency) => !reportType || (frequency === 'once' ? 'daily' : frequency || 'daily') === reportType;
   const rawRequest = request;
   const typedRequest = async (url, options = {}) => {
     const body = await rawRequest(url, options);
@@ -58,7 +59,7 @@
   }
   // Mở từ menu Quản lý báo cáo / Mẫu báo cáo: đổi tiêu đề trang cho khớp.
   // ?view=manage → Quản lý báo cáo (Tiến độ KPI, Theo dõi); ?view=templates → Mẫu báo cáo (Mẫu báo cáo, Phòng ban & vị trí).
-  const managerViews = { manage: { title: 'Quản lý báo cáo', tabs: ['overview', 'kpi'] }, templates: { title: 'Mẫu báo cáo', tabs: ['templates', 'structure'] } };
+  const managerViews = { manage: { title: 'Quản lý báo cáo', tabs: ['overview', 'kpi'] }, templates: { title: 'Mẫu báo cáo', tabs: ['templates', 'structure'] }, plans: { title: 'Kế hoạch tự lên của nhân viên', tabs: [] } };
   const managerViewKey = new URLSearchParams(location.search).get('view');
   const reportTypeShort = { daily: 'ngày', weekly: 'tuần', monthly: 'tháng · KPI' };
   const managerView = managerViews[managerViewKey] ? (managerViewKey === 'manage' && reportType ? `Quản lý báo cáo ${reportTypeShort[reportType]}` : managerViews[managerViewKey].title) : '';
@@ -68,6 +69,8 @@
     if (titleElement) titleElement.textContent = managerView;
     const eyebrow = document.querySelector('.wr-eyebrow');
     if (eyebrow) eyebrow.innerHTML = managerViewKey === 'manage' && reportType ? '<a href="work-report-manage.html" class="wr-back-link">‹ Quản lý báo cáo</a>' : 'MVGSM';
+    // Trang Kế hoạch tự lên: không có dòng nhỏ phía trên tiêu đề.
+    if (managerViewKey === 'plans') { eyebrow?.remove(); document.body.classList.add('wr-is-plans'); }
     document.title = `${managerView} - Quy Trình`;
     const crumb = document.querySelector('.breadcrumbs strong');
     if (crumb) crumb.textContent = managerView;
@@ -91,12 +94,14 @@
   // Small labels on report cards: how often the report is due, and whether it counts toward KPI.
   const kindTags = (template) => {
     const frequency = template.schedule?.frequency || 'daily';
-    const label = { daily: 'Báo cáo ngày', weekly: 'Báo cáo tuần', monthly: 'Báo cáo tháng' }[frequency] || 'Báo cáo ngày';
-    return `<span class="wr-tag is-${frequency}">${label}</span>${template.kpi ? '<span class="wr-tag is-kpi">📈 KPI</span>' : ''}`;
+    const label = { daily: 'Báo cáo ngày', weekly: 'Báo cáo tuần', monthly: 'Báo cáo tháng', once: 'Việc một lần' }[frequency] || 'Báo cáo ngày';
+    const self = template.source === 'self-plan' ? `<span class="wr-tag is-self">🙋 Tự lên</span>${template.optional ? '<span class="wr-tag is-optional">Không bắt buộc</span>' : ''}` : '';
+    return `${self}<span class="wr-tag is-${frequency}">${label}</span>${template.kpi ? '<span class="wr-tag is-kpi">📈 KPI</span>' : ''}`;
   };
 
   const scheduleText = (schedule = {}) => {
     const range = schedule.startDate || schedule.endDate ? ` · ${schedule.startDate ? `từ ${shortDate(schedule.startDate)}` : ''}${schedule.endDate ? ` đến ${shortDate(schedule.endDate)}` : ''}` : '';
+    if (schedule.frequency === 'once') return `Một lần, hạn ${shortDate(schedule.dueDate)}`;
     if (schedule.frequency === 'weekly') return `Hằng tuần, ${schedule.openWeekday ? `mở ${weekdayLong[schedule.openWeekday]}, ` : ''}hạn ${weekdayLong[schedule.weekday || 6]}${range}`;
     if (schedule.frequency === 'monthly') return `Hằng tháng, ${schedule.openDay ? `mở ngày ${schedule.openDay}, ` : ''}hạn ngày ${schedule.monthDay || 28}${range}`;
     const days = schedule.weekdays?.length ? schedule.weekdays : [1, 2, 3, 4, 5, 6, 7];
@@ -233,7 +238,7 @@
     const panel = panels.history;
     panel.innerHTML = '<p class="wr-empty">Đang tải...</p>';
     const { rows } = await typedRequest('/api/work-reports/history');
-    const statusText = { submitted: 'Đã nộp', late: 'Nộp trễ', missing: 'Không nộp', pending: 'Chưa nộp', overdue: 'Quá hạn – còn nộp trễ được' };
+    const statusText = { submitted: 'Đã nộp', late: 'Nộp trễ', missing: 'Không nộp', pending: 'Chưa nộp', overdue: 'Quá hạn – còn nộp trễ được', skipped: 'Không làm (không bắt buộc)' };
     const count = (...statuses) => rows.filter((row) => statuses.includes(row.status)).length;
     const draw = () => {
       const visible = rows.filter((row) => historyFilter === 'all' || (historyFilter === 'missing' ? ['missing', 'pending', 'overdue'].includes(row.status) : row.status === historyFilter));
@@ -242,14 +247,292 @@
         <div class="wr-filter-chips" role="tablist">${[['all', 'Tất cả'], ['submitted', 'Đã nộp'], ['late', 'Nộp trễ'], ['missing', 'Chưa nộp']].map(([value, label]) => `<button type="button" class="${historyFilter === value ? 'is-active' : ''}" data-history-filter="${value}">${label}</button>`).join('')}</div>
         ${visible.length ? [...byDay].map(([day, list]) => `<section class="wr-group"><h3>${escape(new Date(`${day}T00:00:00`).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit' }))}</h3>
           ${list.map((row) => `<button type="button" class="wr-person wr-history-row is-${row.status}" ${row.reportId ? `data-report="${escape(row.reportId)}"` : row.status === 'overdue' ? 'data-go-mine' : 'disabled'}>
-            <span class="wr-card-icon" aria-hidden="true">${row.reportId ? '✓' : row.status === 'pending' ? '✎' : row.status === 'overdue' ? '⏰' : '!'}</span>
+            <span class="wr-card-icon" aria-hidden="true">${row.reportId ? '✓' : row.status === 'pending' ? '✎' : row.status === 'overdue' ? '⏰' : row.status === 'skipped' ? '–' : '!'}</span>
             <span class="wr-person-info"><b>${escape(row.templateName)}</b><small>${escape(row.periodLabel)}${row.dueLabel ? ` · <span class="wr-due">hạn ${escape(row.dueLabel)}</span>` : ''}</small></span>
-            <span class="wr-pill is-${row.status === 'pending' ? 'upcoming' : row.status}">${statusText[row.status]}${row.submittedAt ? ` · ${clock(row.submittedAt)}` : ''}</span>
+            ${row.selfPlan ? '<span class="wr-tag is-self">🙋 Tự lên</span>' : ''}<span class="wr-pill is-${row.status === 'pending' ? 'upcoming' : row.status}">${statusText[row.status]}${row.submittedAt ? ` · ${clock(row.submittedAt)}` : ''}</span>
             ${row.reportId ? '<span class="wr-view">Xem ›</span>' : row.status === 'overdue' ? '<span class="wr-view">Nộp trễ ›</span>' : ''}
           </button>`).join('')}</section>`).join('') : '<div class="wr-empty"><span aria-hidden="true">📭</span><b>Không có báo cáo nào</b><small>Thử chọn bộ lọc khác.</small></div>'}`;
       panel.querySelectorAll('[data-history-filter]').forEach((button) => { button.onclick = () => { historyFilter = button.dataset.historyFilter; draw(); }; });
       panel.querySelectorAll('[data-go-mine]').forEach((button) => { button.onclick = () => show('mine'); });
       panel.querySelectorAll('[data-report]').forEach((button) => { button.onclick = async () => openModal(reportDetail((await request(`/api/work-reports/${button.dataset.report}`)).report)); });
+    };
+    draw();
+  }
+
+  // ---------- Kế hoạch của tôi (báo cáo ngày): nhân viên tự tạo công việc, tự đặt hạn ----------
+  // Mỗi kế hoạch là một mẫu báo cáo riêng của người tạo: hiện ở "Cần nộp" từ hôm nay tới hạn, nộp bằng các mục đã chọn.
+  const planStatusText = { submitted: 'Đã hoàn thành', late: 'Hoàn thành trễ hạn', pending: 'Đang thực hiện', overdue: 'Quá hạn – còn nộp được', missing: 'Không hoàn thành', skipped: 'Không làm (không bắt buộc)', ended: 'Đã kết thúc', idle: 'Hôm nay không có lịch' };
+  const planPill = { submitted: 'submitted', late: 'late', pending: 'upcoming', overdue: 'overdue', missing: 'missing', skipped: 'skipped', ended: 'locked', idle: 'locked' };
+  const planOrder = ['overdue', 'pending', 'idle', 'missing', 'late', 'submitted', 'skipped', 'ended'];
+  const isPlanFinished = (plan) => plan.status === 'ended' || (plan.schedule.frequency === 'once' && ['submitted', 'late', 'missing', 'skipped'].includes(plan.status));
+  const planDueText = (plan) => (plan.schedule.frequency === 'once' ? `Hạn ${shortDate(plan.schedule.dueDate)} lúc ${plan.deadline}` : `${scheduleText(plan.schedule)} · hạn ${plan.deadline}`);
+  const sortPlans = (list) => [...list].sort((a, b) => planOrder.indexOf(a.status) - planOrder.indexOf(b.status) || String(a.dueDate || a.schedule.dueDate || '').localeCompare(String(b.dueDate || b.schedule.dueDate || '')));
+  const planCard = (plan, admin = false) => `<article class="wr-plan-card is-${plan.status}">
+      <div class="wr-plan-card-main">
+        <div class="wr-plan-card-text">
+          <span class="wr-card-tags">${plan.optional ? '<span class="wr-tag is-optional">Không bắt buộc</span>' : '<span class="wr-tag is-required">Bắt buộc</span>'}<span class="wr-tag is-${plan.schedule.frequency === 'once' ? 'once' : 'daily'}">${plan.schedule.frequency === 'once' ? 'Một lần' : 'Hằng ngày'}</span></span>
+          <b>${escape(plan.name)}</b>
+          <small>${escape(planDueText(plan))} · ${plan.items.length} mục: ${plan.items.map((item) => escape(item.label)).join(', ')}${plan.due !== undefined ? ` · đã nộp ${plan.done}/${plan.due} ngày` : ''}</small>
+        </div>
+        <span class="wr-pill is-${planPill[plan.status]}">${planStatusText[plan.status]}${plan.submittedAt ? ` · ${dayTime(plan.submittedAt)}` : ''}</span>
+      </div>
+      <div class="wr-plan-card-actions">
+        ${plan.reportId ? `<button type="button" data-plan-report="${escape(plan.reportId)}">Xem báo cáo</button>` : ''}
+        ${!admin ? `<button type="button" data-plan-edit="${escape(plan.id)}">Sửa</button>` : ''}
+        <button type="button" class="is-danger" data-plan-delete="${escape(plan.id)}">Xóa</button>
+      </div>
+    </article>`;
+  function wirePlanCards(container, plans, refresh) {
+    container.querySelectorAll('[data-plan-report]').forEach((button) => { button.onclick = async () => openModal(reportDetail((await request(`/api/work-reports/${button.dataset.planReport}`)).report)); });
+    container.querySelectorAll('[data-plan-edit]').forEach((button) => { button.onclick = () => editTemplate(plans.find((plan) => plan.id === button.dataset.planEdit), { plan: true, onSaved: refresh }); });
+    container.querySelectorAll('[data-plan-delete]').forEach((button) => {
+      button.onclick = async () => {
+        if (!confirm('Xóa kế hoạch này? Các bài đã nộp vẫn được giữ trong lịch sử.')) return;
+        await request(`/api/work-reports/plans/${button.dataset.planDelete}`, { method: 'DELETE' });
+        refresh();
+      };
+    });
+  }
+  // Sau khi tạo / sửa / xóa kế hoạch: tải lại "Cần nộp" (kế hoạch hiện ở đó) và danh sách kế hoạch.
+  async function refreshPlans() {
+    today = await typedRequest('/api/work-reports/today');
+    renderMine();
+    window.refreshNotifications?.();
+    await renderPlan();
+  }
+  let planFilter = 'active';
+  async function renderPlan() {
+    const panel = panels.plan;
+    if (!panel.innerHTML) panel.innerHTML = '<p class="wr-empty">Đang tải...</p>';
+    const { plans } = await request('/api/work-reports/plans');
+    const active = sortPlans(plans.filter((plan) => !isPlanFinished(plan)));
+    const finished = sortPlans(plans.filter(isPlanFinished));
+    setTabCount('plan', active.length);
+    const list = planFilter === 'active' ? active : finished;
+    panel.innerHTML = `<div class="wr-templates-head"><div class="wr-tpl-intro"><h2>Kế hoạch của tôi</h2><p>Tự tạo công việc, chọn những gì cần nộp khi làm xong (ảnh, file, số, chữ, lựa chọn, link) và tự đặt hạn. Công việc hiện ở tab "Cần nộp" tới ngày hạn.</p></div><button type="button" class="wr-primary wr-tpl-create" data-plan-new><span aria-hidden="true">＋</span> Tạo kế hoạch</button></div>
+      <div class="wr-filter-chips" role="tablist">${[['active', `Đang thực hiện (${active.length})`], ['finished', `Đã kết thúc (${finished.length})`]].map(([value, label]) => `<button type="button" class="${planFilter === value ? 'is-active' : ''}" data-plan-filter="${value}">${label}</button>`).join('')}</div>
+      ${list.length ? `<div class="wr-plan-list">${list.map((plan) => planCard(plan)).join('')}</div>` : `<div class="wr-empty"><span aria-hidden="true">🗓️</span><b>${planFilter === 'active' ? 'Chưa có kế hoạch nào đang thực hiện' : 'Chưa có kế hoạch nào kết thúc'}</b><small>Bấm "Tạo kế hoạch" để tự lên công việc: đặt tên, chọn các mục cần nộp, chọn hạn và có bắt buộc hay không.</small></div>`}`;
+    panel.querySelectorAll('[data-plan-new]').forEach((button) => { button.onclick = () => editTemplate(null, { plan: true, onSaved: refreshPlans }); });
+    panel.querySelectorAll('[data-plan-filter]').forEach((button) => { button.onclick = () => { planFilter = button.dataset.planFilter; renderPlan(); }; });
+    wirePlanCards(panel, plans, refreshPlans);
+  }
+  // Theo dõi kế hoạch tự lên (Admin/CEO): lọc thời gian (mặc định tháng này) cho cả dashboard lẫn danh sách chi tiết.
+  const planAdminState = { filter: 'all', search: '', range: 'month', from: '', to: '' };
+  const pct = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : null);
+  const pctText = (value) => (value === null ? '—' : `${value.toLocaleString('vi-VN')}%`);
+  const numberText = (value) => Number(value || 0).toLocaleString('vi-VN');
+  // Màu trạng thái dùng chung cho mọi biểu đồ của trang (luôn đi kèm nhãn).
+  const pdKeys = [['onTime', 'Đúng hạn'], ['late', 'Trễ hạn'], ['missing', 'Không hoàn thành'], ['pending', 'Chưa tới hạn']];
+  const miniRing = (value, tone) => `<span class="wr-pd-ring is-${tone}" style="--p:${value ?? 0}" role="img" aria-label="${pctText(value)}"><b>${value === null ? '—' : `${Math.round(value)}%`}</b></span>`;
+  function donut(parts, total, label) {
+    const radius = 58;
+    const length = 2 * Math.PI * radius;
+    const shown = parts.filter((part) => part.value);
+    const gap = shown.length > 1 ? 2 : 0;
+    let offset = 0;
+    const arcs = shown.map((part) => {
+      const size = (part.value / total) * length;
+      const arc = `<circle class="wr-pd-donut-arc" cx="70" cy="70" r="${radius}" stroke="var(${part.color})" stroke-dasharray="${Math.max(0, size - gap)} ${length}" stroke-dashoffset="${-offset}" tabindex="0"><title>${escape(part.label)}: ${part.value} (${pctText(pct(part.value, total))})</title></circle>`;
+      offset += size;
+      return arc;
+    }).join('');
+    return `<div class="wr-pd-donut-wrap"><svg class="wr-pd-donut" viewBox="0 0 140 140" role="img" aria-label="${escape(label)}"><circle cx="70" cy="70" r="${radius}" class="wr-pd-donut-track" />${arcs}</svg><div class="wr-pd-donut-center"><b>${numberText(total)}</b><small>${escape(label)}</small></div></div>`;
+  }
+  // Cột chồng (một trục): mỗi cột chia Đúng hạn / Trễ hạn / Không hoàn thành / Chưa tới hạn; rê chuột để xem số.
+  function stackedColumns(items, labelOf, tipOf, highlight) {
+    if (!items.length) return '<p class="wr-pd-none">Không có dữ liệu trong khoảng này.</p>';
+    const totals = items.map((item) => item.onTime + item.late + item.missing + item.pending);
+    const step = Math.max(1, Math.ceil(Math.max(4, ...totals) / 4));
+    const scale = step * 4;
+    // Nhiều cột: chỉ ghi nhãn cách quãng để không chồng chữ.
+    const every = Math.ceil(items.length / 16);
+    const cols = items.map((item, index) => {
+      const total = totals[index];
+      const tip = tipOf(item, total);
+      const segments = ['pending', 'missing', 'late', 'onTime'].filter((key) => item[key]).map((key) => `<i class="is-${key}" style="flex:${item[key]}"></i>`).join('');
+      return `<div class="wr-pd-col${highlight(item) ? ' is-today' : ''}" tabindex="0" aria-label="${escape(tip)}">
+          <span class="wr-pd-stackbar" style="height:${(total / scale) * 100}%">${segments}</span>
+          ${total && items.length <= 31 ? `<b class="wr-pd-col-value" style="bottom:${(total / scale) * 100}%">${total}</b>` : ''}
+          <span class="wr-pd-tip" role="tooltip">${escape(tip)}</span>
+        </div>`;
+    }).join('');
+    return `<div class="wr-pd-chart" style="--cols:${items.length}">
+        <div class="wr-pd-axis" aria-hidden="true">${[4, 3, 2, 1, 0].map((index) => `<span>${index * step}</span>`).join('')}</div>
+        <div class="wr-pd-plot">${[1, 2, 3, 4].map((index) => `<i class="wr-pd-grid" style="bottom:${index * 25}%"></i>`).join('')}<div class="wr-pd-cols">${cols}</div></div>
+        <div class="wr-pd-labels">${items.map((item, index) => `<span class="${highlight(item) ? 'is-today' : ''}">${index % every === 0 ? labelOf(item) : ''}</span>`).join('')}</div>
+      </div>`;
+  }
+  const pdLegend = (keys = pdKeys) => `<ul class="wr-pd-keys">${keys.map(([key, label]) => `<li><i class="is-${key}"></i>${label}</li>`).join('')}</ul>`;
+  const isoWeekdayOf = (key) => new Date(`${key}T00:00:00Z`).getUTCDay() || 7;
+  // Khoảng thời gian đang chọn → tham số gửi lên server.
+  function planRangeQuery() {
+    const day = today.date;
+    const { range, from, to } = planAdminState;
+    if (range === 'all') return '?all=1';
+    let bounds;
+    if (range === 'today') bounds = [day, day];
+    else if (range === 'week') { const monday = addDays(day, 1 - isoWeekdayOf(day)); bounds = [monday, addDays(monday, 6)]; }
+    else if (range === '30') bounds = [addDays(day, -29), day];
+    else if (range === 'custom') bounds = [from || to || day, to || from || day];
+    else bounds = [`${day.slice(0, 8)}01`, new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)).toISOString().slice(0, 10)];
+    return `?from=${bounds[0]}&to=${bounds[1]}`;
+  }
+  async function renderPlanAdmin(box) {
+    if (!box.innerHTML) box.innerHTML = '<p class="wr-empty">Đang tải kế hoạch...</p>';
+    box.classList.add('is-loading');
+    const { plans: allPlans, today: day, stats } = await request(`/api/work-reports/plans/all${planRangeQuery()}`).finally(() => box.classList.remove('is-loading'));
+    // Kế hoạch có thời gian thực hiện (ngày bắt đầu → ngày hạn / ngày kết thúc) chạm vào khoảng đã chọn.
+    const planSpan = (plan) => [
+      plan.schedule.startDate || (plan.createdAt ? new Date(plan.createdAt).toLocaleDateString('sv-SE') : '0000-01-01'),
+      plan.schedule.frequency === 'once' ? plan.schedule.dueDate : plan.schedule.endDate || '9999-12-31',
+    ];
+    const plans = planAdminState.range === 'all' ? allPlans : allPlans.filter((plan) => { const [start, end] = planSpan(plan); return start <= stats.to && end >= stats.from; });
+    const count = (...statuses) => plans.filter((plan) => statuses.includes(plan.status)).length;
+    const owners = new Map(plans.map((plan) => [plan.owner.id, plan.owner]));
+    const activePlans = plans.filter((plan) => !isPlanFinished(plan));
+    const overdueNow = count('overdue', 'missing');
+    // Các lần đến hạn trong khoảng đã chọn.
+    const sum = (key) => stats.people.reduce((total, person) => total + (person[key] || 0), 0);
+    const onTime = sum('onTime');
+    const late = sum('late');
+    const missing = sum('missing');
+    const skipped = sum('skipped');
+    const finished = onTime + late + missing;
+    const allOwners = new Map(allPlans.map((plan) => [plan.owner.id, plan.owner]));
+    stats.people.forEach((person) => { if (!owners.has(person.id) && allOwners.has(person.id)) owners.set(person.id, allOwners.get(person.id)); });
+    const people = [...owners.values()].map((owner) => {
+      const numbers = stats.people.find((person) => person.id === owner.id) || { onTime: 0, late: 0, missing: 0, skipped: 0 };
+      const mine = plans.filter((plan) => plan.owner.id === owner.id);
+      const total = numbers.onTime + numbers.late + numbers.missing;
+      return {
+        owner, ...numbers, total, done: numbers.onTime + numbers.late, rate: pct(numbers.onTime, total),
+        plans: mine.length, active: mine.filter((plan) => !isPlanFinished(plan)).length, overdue: mine.filter((plan) => ['overdue', 'missing'].includes(plan.status)).length,
+      };
+    });
+    const peopleWithOverdue = people.filter((person) => person.overdue).length;
+    const statusParts = [
+      { label: 'Đang thực hiện', value: count('pending', 'idle'), color: '--pd-bar' },
+      { label: 'Quá hạn / không hoàn thành', value: overdueNow, color: '--pd-bad' },
+      { label: 'Hoàn thành đúng hạn', value: count('submitted'), color: '--pd-good' },
+      { label: 'Hoàn thành trễ hạn', value: count('late'), color: '--pd-warn' },
+      { label: 'Không làm / đã kết thúc', value: count('skipped', 'ended'), color: '--pd-other' },
+    ];
+    const departments = [...plans.reduce((map, plan) => map.set(plan.owner.department || 'Chưa xếp phòng ban', (map.get(plan.owner.department || 'Chưa xếp phòng ban') || 0) + 1), new Map())].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'vi'));
+    const departmentMax = Math.max(1, ...departments.map(([, value]) => value));
+    const best = people.filter((person) => person.total).sort((a, b) => b.rate - a.rate || b.done - a.done || a.owner.name.localeCompare(b.owner.name, 'vi')).slice(0, 5);
+    const busiest = people.filter((person) => person.active).sort((a, b) => b.active - a.active || a.owner.name.localeCompare(b.owner.name, 'vi')).slice(0, 5);
+    const latest = people.filter((person) => person.late + person.missing).sort((a, b) => (b.late + b.missing) - (a.late + a.missing) || a.owner.name.localeCompare(b.owner.name, 'vi')).slice(0, 5);
+    const tableRows = [...people].sort((a, b) => b.overdue - a.overdue || b.plans - a.plans || a.owner.name.localeCompare(b.owner.name, 'vi'));
+    const groups = {
+      all: plans,
+      active: activePlans,
+      late: plans.filter((plan) => ['overdue', 'missing'].includes(plan.status)),
+      done: plans.filter((plan) => ['submitted', 'late'].includes(plan.status)),
+    };
+    const stat = (label, value, rows) => `<div class="wr-pd-stat"><span class="wr-pd-stat-label">${label}</span><b class="wr-pd-stat-value">${value}</b><ul class="wr-pd-stat-list">${rows.map(([color, n, text]) => `<li><i style="background:var(${color})"></i><b>${n}</b> ${text}</li>`).join('')}</ul></div>`;
+    const person = (row, pill) => `<li><button type="button" data-plan-person="${escape(row.owner.name)}">${avatarOf(row.owner)}<span class="wr-pd-name"><b>${escape(row.owner.name)}</b><small>${escape(row.owner.department || 'Chưa xếp phòng ban')}</small></span>${pill}</button></li>`;
+    const dayLabel = (key) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
+    const fullDate = (key) => `${dayLabel(key)}/${key.slice(0, 4)}`;
+    const rangeText = stats.from === stats.to ? fullDate(stats.from) : `${fullDate(stats.from)} – ${fullDate(stats.to)}`;
+    const rangeBar = `<div class="wr-dash-toolbar wr-pd-range"><div class="wr-overview-bar"><div class="wr-range-chips" role="tablist" aria-label="Khoảng thời gian">${[['all', 'Tất cả'], ['today', 'Hôm nay'], ['week', 'Tuần này'], ['month', 'Tháng này'], ['30', '30 ngày qua']].map(([value, label]) => `<button type="button" class="${planAdminState.range === value ? 'is-active' : ''}" data-plan-range="${value}">${label}</button>`).join('')}</div>
+        <div class="wr-range-inputs"><span>Từ</span><input type="date" value="${stats.from}" aria-label="Từ ngày" data-plan-from /><span>đến</span><input type="date" value="${stats.to}" aria-label="Đến ngày" data-plan-to /></div></div></div>`;
+    const draw = () => {
+      const term = planAdminState.search.trim().toLowerCase();
+      const visible = sortPlans(groups[planAdminState.filter].filter((plan) => !term || `${plan.owner.name} ${plan.owner.department} ${plan.owner.title} ${plan.name}`.toLowerCase().includes(term)));
+      const byPerson = visible.reduce((map, plan) => map.set(plan.owner.id, { owner: plan.owner, plans: [...(map.get(plan.owner.id)?.plans || []), plan] }), new Map());
+      box.innerHTML = `<div class="wr-pd">
+        ${rangeBar}
+        <div class="wr-pd-stats">
+          ${stat('Kế hoạch', numberText(plans.length), [['--pd-bar', activePlans.length, 'đang thực hiện'], ['--pd-other', plans.length - activePlans.length, 'đã kết thúc']])}
+          ${stat('Nhân viên', numberText(owners.size), [['--pd-bad', peopleWithOverdue, 'có việc quá hạn'], ['--pd-bar', people.filter((row) => row.active).length, 'đang có việc']])}
+          ${stat('Hoàn thành', numberText(onTime + late), [['--pd-good', onTime, 'đúng hạn'], ['--pd-warn', late, 'trễ hạn']])}
+          ${stat('Không hoàn thành', numberText(missing), [['--pd-bad', count('overdue'), 'quá hạn hôm nay'], ['--pd-other', skipped, 'không bắt buộc, bỏ qua']])}
+          ${stat('Tỷ lệ đúng hạn', pctText(pct(onTime, finished)), [['--pd-good', pctText(pct(onTime + late, finished)), 'đã hoàn thành'], ['--pd-other', numberText(finished), 'lần đến hạn']])}
+        </div>
+        <p class="wr-pd-note">Số liệu trong khoảng ${rangeText}, tính theo từng lần đến hạn (việc lặp hằng ngày tính mỗi ngày một lần).</p>
+        <div class="wr-pd-row4">
+          <section class="wr-pd-card">
+            <h3>Trạng thái kế hoạch</h3>
+            ${plans.length ? `${donut(statusParts, plans.length, 'kế hoạch')}<ul class="wr-pd-legend">${statusParts.map((part) => `<li><i style="background:var(${part.color})"></i><span>${part.label}</span><b>${part.value}</b></li>`).join('')}</ul>` : '<p class="wr-pd-none">Không có kế hoạch nào trong khoảng này.</p>'}
+          </section>
+          <section class="wr-pd-card">
+            <h3>Thành viên xuất sắc</h3>
+            ${best.length ? `<ul class="wr-pd-people">${best.map((row) => person(row, `<span class="wr-pd-pill is-good" title="${row.onTime}/${row.total} lần đúng hạn">${pctText(row.rate)}</span>`)).join('')}</ul>` : '<p class="wr-pd-none">Chưa có kế hoạch nào đến hạn trong khoảng này.</p>'}
+          </section>
+          <section class="wr-pd-card">
+            <h3>Kế hoạch không đúng hạn</h3>
+            <div class="wr-pd-late">
+              <div>${miniRing(pct(missing, finished), 'bad')}<span><b class="is-bad">${numberText(missing)}</b><small>Không hoàn thành</small></span></div>
+              <div>${miniRing(pct(late, finished), 'warn')}<span><b class="is-warn">${numberText(late)}</b><small>Hoàn thành trễ hạn</small></span></div>
+            </div>
+            <p class="wr-pd-sub">Trên tổng ${numberText(finished)} lần đến hạn trong khoảng này</p>
+          </section>
+          <section class="wr-pd-card">
+            <h3>Theo phòng ban</h3>
+            ${departments.length ? `<ul class="wr-pd-hbars">${departments.slice(0, 8).map(([name, value]) => `<li><span>${escape(name)}</span><span class="wr-pd-hbar"><i style="width:${(value / departmentMax) * 100}%"></i></span><b>${value}</b></li>`).join('')}</ul>${departments.length > 8 ? `<p class="wr-pd-sub">và ${departments.length - 8} phòng ban khác</p>` : ''}` : '<p class="wr-pd-none">Không có kế hoạch nào trong khoảng này.</p>'}
+          </section>
+        </div>
+        <div class="wr-pd-row2">
+          <section class="wr-pd-card">
+            <header><h3>Quá trình hoàn thành theo ngày</h3>${pdLegend()}</header>
+            ${stackedColumns(stats.daily, (item) => dayLabel(item.date), (item, total) => `${weekdayLong[isoWeekdayOf(item.date)]} ${dayLabel(item.date)}: ${total} lần đến hạn · ${item.onTime} đúng hạn · ${item.late} trễ hạn · ${item.missing} không hoàn thành${item.pending ? ` · ${item.pending} chưa tới hạn` : ''}`, (item) => item.date === day)}
+          </section>
+          <section class="wr-pd-card">
+            <header><h3>Tổng hợp theo tuần</h3></header>
+            ${stackedColumns(stats.weeks, (item) => dayLabel(item.start), (item, total) => `Tuần ${dayLabel(item.start)} – ${dayLabel(item.end)}: ${total} lần đến hạn · ${item.onTime} đúng hạn · ${item.late} trễ hạn · ${item.missing} không hoàn thành${item.pending ? ` · ${item.pending} chưa tới hạn` : ''}`, (item) => item.start <= day && day <= item.end)}
+          </section>
+        </div>
+        <div class="wr-pd-row3">
+          <section class="wr-pd-card wr-pd-table-card">
+            <header><h3>Chi tiết theo thành viên</h3>${pdLegend(pdKeys.slice(0, 3))}</header>
+            ${tableRows.length ? `<div class="wr-pd-table">
+              <div class="wr-pd-tr is-head"><span>Thành viên</span><span>Kế hoạch</span><span>Đang làm</span><span>Quá hạn</span><span>Đúng hạn</span><span>Trễ</span><span>Không HT</span><span>Tỷ lệ đúng hạn</span></div>
+              ${tableRows.map((row) => `<button type="button" class="wr-pd-tr" data-plan-person="${escape(row.owner.name)}">
+                <span class="wr-pd-who">${avatarOf(row.owner)}<span class="wr-pd-name"><b>${escape(row.owner.name)}</b><small>${escape(row.owner.department || 'Chưa xếp phòng ban')}</small></span></span>
+                <span>${row.plans}</span><span>${row.active}</span><span class="${row.overdue ? 'is-bad' : ''}">${row.overdue}</span>
+                <span>${row.onTime}</span><span>${row.late}</span><span>${row.missing}</span>
+                <span class="wr-pd-split" title="${row.onTime} đúng hạn · ${row.late} trễ hạn · ${row.missing} không hoàn thành">${row.total ? ['onTime', 'late', 'missing'].filter((key) => row[key]).map((key) => `<i class="is-${key}" style="flex:${row[key]}"></i>`).join('') : '<small>Chưa đến hạn</small>'}</span>
+              </button>`).join('')}
+            </div>` : '<p class="wr-pd-none">Không có nhân viên nào có kế hoạch trong khoảng này.</p>'}
+          </section>
+          <section class="wr-pd-card">
+            <h3>Còn nhiều việc nhất</h3>
+            ${busiest.length ? `<ul class="wr-pd-people">${busiest.map((row) => person(row, `<span class="wr-pd-pill">${row.active} việc</span>`)).join('')}</ul>` : '<p class="wr-pd-none">Không ai còn việc đang làm.</p>'}
+          </section>
+          <section class="wr-pd-card">
+            <h3>Làm muộn nhiều nhất</h3>
+            ${latest.length ? `<ul class="wr-pd-people">${latest.map((row) => person(row, `<span class="wr-pd-pill is-bad" title="${row.late} trễ hạn · ${row.missing} không hoàn thành">${row.late + row.missing} lần</span>`)).join('')}</ul>` : '<p class="wr-pd-none">Không ai trễ hạn trong khoảng này.</p>'}
+          </section>
+        </div>
+        <section class="wr-pd-list" data-plan-list>
+          <div class="wr-dash-toolbar"><div class="wr-plan-admin-head"><div class="wr-filter-chips" role="tablist">${[['all', 'Tất cả'], ['active', 'Đang thực hiện'], ['late', 'Quá hạn / không hoàn thành'], ['done', 'Đã hoàn thành']].map(([value, label]) => `<button type="button" class="${planAdminState.filter === value ? 'is-active' : ''}" data-plan-admin-filter="${value}">${label} (${groups[value].length})</button>`).join('')}</div><input type="search" class="kpi-search" placeholder="Tìm nhân viên, công việc..." value="${escape(planAdminState.search)}" data-plan-search /></div></div>
+          ${byPerson.size ? [...byPerson.values()].map(({ owner, plans: list }) => `<section class="wr-plan-person"><header>${avatarOf(owner)}<span class="wr-plan-person-name"><b>${escape(owner.name)}</b><small>${escape([owner.department, owner.title].filter(Boolean).join(' · '))}</small></span><em>${list.length} kế hoạch</em></header>${list.map((plan) => planCard(plan, true)).join('')}</section>`).join('') : `<div class="wr-empty"><b>${allPlans.length ? 'Không có kế hoạch nào khớp bộ lọc' : 'Chưa có nhân viên nào tự lên kế hoạch'}</b><small>${allPlans.length ? 'Thử chọn khoảng thời gian hoặc trạng thái khác.' : 'Nhân viên tạo kế hoạch ở Báo cáo ngày › Kế hoạch của tôi.'}</small></div>`}
+        </section>
+      </div>`;
+      const search = box.querySelector('[data-plan-search]');
+      search.oninput = () => { planAdminState.search = search.value; const at = search.selectionStart; draw(); const next = box.querySelector('[data-plan-search]'); next.focus(); next.setSelectionRange(at, at); };
+      box.querySelectorAll('[data-plan-admin-filter]').forEach((button) => { button.onclick = () => { planAdminState.filter = button.dataset.planAdminFilter; draw(); }; });
+      // Đổi khoảng thời gian: tải lại số liệu của khoảng mới.
+      const reload = () => renderPlanAdmin(box).catch((error) => { box.innerHTML = `<p class="wr-empty">${escape(error.message)}</p>`; });
+      box.querySelectorAll('[data-plan-range]').forEach((button) => { button.onclick = () => { Object.assign(planAdminState, { range: button.dataset.planRange, from: '', to: '' }); reload(); }; });
+      box.querySelectorAll('[data-plan-from], [data-plan-to]').forEach((input) => {
+        input.onchange = () => {
+          const from = box.querySelector('[data-plan-from]').value;
+          const to = box.querySelector('[data-plan-to]').value;
+          if (!from && !to) return;
+          Object.assign(planAdminState, { range: 'custom', from: from && to && from > to ? to : from, to: from && to && from > to ? from : to });
+          reload();
+        };
+      });
+      // Bấm một người: lọc danh sách chi tiết theo người đó rồi cuộn xuống.
+      box.querySelectorAll('[data-plan-person]').forEach((button) => {
+        button.onclick = () => {
+          Object.assign(planAdminState, { search: button.dataset.planPerson, filter: 'all' });
+          draw();
+          box.querySelector('[data-plan-list]').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+      });
+      wirePlanCards(box, allPlans, () => renderPlanAdmin(box));
     };
     draw();
   }
@@ -920,10 +1203,32 @@
     });
   }
 
-  function editTemplate(template) {
-    const { departments, positions, users } = templateData;
-    const state = template ? JSON.parse(JSON.stringify(template)) : { name: '', deadline: '21:00', requireBeforeCheckout: true, targets: { departmentIds: [], positionIds: [], userIds: [] }, schedule: { frequency: 'daily', weekdays: [1, 2, 3, 4, 5, 6] }, items: [{ label: '', type: 'check', required: true }] };
+  // options.plan: nhân viên tạo / sửa kế hoạch của mình (không có người nhận, KPI, chặn check-out; hạn một lần hoặc hằng ngày).
+  function editTemplate(template, options = {}) {
+    const isPlan = Boolean(options.plan);
+    const { departments, positions, users } = isPlan ? { departments: [], positions: [], users: [] } : templateData;
+    const state = template ? JSON.parse(JSON.stringify(template)) : isPlan
+      ? { name: '', deadline: '17:00', required: true, targets: { departmentIds: [], positionIds: [], userIds: [] }, schedule: { frequency: 'once', dueDate: today.date, weekdays: [1, 2, 3, 4, 5, 6] }, items: [{ label: '', type: 'check', required: true }] }
+      : { name: '', deadline: '21:00', requireBeforeCheckout: true, targets: { departmentIds: [], positionIds: [], userIds: [] }, schedule: { frequency: 'daily', weekdays: [1, 2, 3, 4, 5, 6] }, items: [{ label: '', type: 'check', required: true }] };
     state.schedule ||= { frequency: reportType || 'daily', weekdays: [1, 2, 3, 4, 5, 6, 7] };
+    if (isPlan) {
+      state.targets ||= { departmentIds: [], positionIds: [], userIds: [] };
+      if (template) state.required = !template.optional;
+      state.schedule.weekdays ||= [1, 2, 3, 4, 5, 6];
+    }
+    const planFields = () => {
+      const schedule = state.schedule;
+      return `<fieldset><legend>Thời hạn</legend>
+        <div class="wr-frequency">${[['once', '🎯 Làm một lần'], ['daily', '🔁 Lặp lại hằng ngày']].map(([value, label]) => `<label class="${schedule.frequency === value ? 'is-active' : ''}"><input type="radio" name="frequency" value="${value}" ${schedule.frequency === value ? 'checked' : ''} /> ${label}</label>`).join('')}</div>
+        ${schedule.frequency === 'daily'
+          ? `<div class="wr-weekdays">${[1, 2, 3, 4, 5, 6, 7].map((day) => `<label class="${(schedule.weekdays || []).includes(day) ? 'is-active' : ''}"><input type="checkbox" name="weekdays" value="${day}" ${(schedule.weekdays || []).includes(day) ? 'checked' : ''} /> ${weekdayNames[day]}</label>`).join('')}</div><small>Chọn những ngày trong tuần cần làm.</small>
+            <div class="wr-editor-row"><label>Hạn mỗi ngày lúc<input name="deadline" type="time" value="${escape(state.deadline)}" /></label><label>Từ ngày<input name="startDate" type="date" value="${escape(schedule.startDate || '')}" /></label><label>Đến ngày<input name="endDate" type="date" value="${escape(schedule.endDate || '')}" /></label></div>
+            <small>Để trống "Từ ngày" là bắt đầu từ hôm nay; để trống "Đến ngày" nếu làm lâu dài.</small>`
+          : `<div class="wr-editor-row"><label>Hạn ngày<input name="dueDate" type="date" min="${escape(today.date)}" value="${escape(schedule.dueDate || today.date)}" required /></label><label>Hạn lúc<input name="deadline" type="time" value="${escape(state.deadline)}" /></label></div>
+            <small>Công việc hiện ở tab "Cần nộp" từ hôm nay tới ngày hạn. Nộp sau giờ hạn tính là trễ.</small>`}
+        <label class="wr-kpi-toggle wr-plan-required"><input type="checkbox" name="planRequired" ${state.required !== false ? 'checked' : ''} /><span><b>Bắt buộc hoàn thành</b><small>Bật: được nhắc 1 tiếng trước hạn, quá hạn chưa nộp tính là "Không hoàn thành". Tắt: không nhắc, quá hạn chưa làm chỉ ghi "Không làm (không bắt buộc)".</small></span></label>
+      </fieldset>`;
+    };
     const checkList = (name, entries, selected) => `<div class="wr-checklist" data-list="${name}"><input type="search" placeholder="Tìm..." data-filter-list />${entries.map(([value, label]) => `<label><input type="checkbox" value="${escape(value)}" ${selected.includes(value) ? 'checked' : ''} /> <span>${escape(label)}</span></label>`).join('') || '<small>Chưa có. Tạo ở tab "Phòng ban & vị trí".</small>'}</div>`;
     const itemRow = (item, index) => `<div class="wr-edit-item is-${item.type}" data-index="${index}">
       <div class="wr-edit-item-top">
@@ -949,14 +1254,14 @@
         return `<span class="wr-extra-chip${extra ? ' is-on' : ''}"><button type="button" data-toggle-extra="${type}">${typeIcons[type]} ${typeShort[type] === 'Chữ' ? 'Ghi chú' : typeShort[type]}${extra ? ' ✓' : ''}</button>${extra ? `<label title="Bắt buộc"><input type="checkbox" data-extra-required="${type}" ${extra.required ? 'checked' : ''} /> bắt buộc</label>` : ''}</span>`;
       }).join('')}</div>
       ${item.type === 'select' ? `<input class="wr-edit-wide" value="${escape((item.options || []).join(', '))}" placeholder="Các lựa chọn, cách nhau bằng dấu phẩy. Ví dụ: Tốt, Bình thường, Có sự cố" data-prop="options" />` : ''}
-      <input class="wr-edit-wide is-hint" value="${escape(item.hint || '')}" placeholder="💡 Hướng dẫn cho nhân viên (không bắt buộc)" data-prop="hint" />
+      ${isPlan ? '' : `<input class="wr-edit-wide is-hint" value="${escape(item.hint || '')}" placeholder="💡 Hướng dẫn cho nhân viên (không bắt buộc)" data-prop="hint" />`}
     </div>`;
     const render = () => {
       const schedule = state.schedule;
-      openModal(`<h2 class="wr-modal-title">${template ? 'Sửa mẫu báo cáo' : 'Tạo mẫu báo cáo'}</h2>
+      openModal(`<h2 class="wr-modal-title">${isPlan ? (template ? 'Sửa kế hoạch' : 'Tạo kế hoạch công việc') : template ? 'Sửa mẫu báo cáo' : 'Tạo mẫu báo cáo'}</h2>
         <form class="wr-editor" data-editor>
-          <label>Tên mẫu<input name="name" value="${escape(state.name)}" placeholder="Ví dụ: Báo cáo cuối ngày - Kho vải" required /></label>
-          <fieldset><legend>Lịch nộp</legend>
+          <label>${isPlan ? 'Tên công việc' : 'Tên mẫu'}<input name="name" value="${escape(state.name)}" placeholder="${isPlan ? 'Ví dụ: Gọi lại 10 khách hàng cũ' : 'Ví dụ: Báo cáo cuối ngày - Kho vải'}" required /></label>
+          ${isPlan ? planFields() : `<fieldset><legend>Lịch nộp</legend>
             <div class="wr-frequency">${[['daily', 'Hằng ngày'], ['weekly', 'Hằng tuần'], ['monthly', 'Hằng tháng']].map(([value, label]) => `<label class="${schedule.frequency === value ? 'is-active' : ''}"><input type="radio" name="frequency" value="${value}" ${schedule.frequency === value ? 'checked' : ''} /> ${label}</label>`).join('')}</div>
             ${schedule.frequency === 'daily' ? `<div class="wr-weekdays">${[1, 2, 3, 4, 5, 6, 7].map((day) => `<label class="${(schedule.weekdays || []).includes(day) ? 'is-active' : ''}"><input type="checkbox" name="weekdays" value="${day}" ${(schedule.weekdays || []).includes(day) ? 'checked' : ''} /> ${weekdayNames[day]}</label>`).join('')}</div><small>Chọn những ngày trong tuần cần nộp.</small>` : ''}
             ${schedule.frequency === 'weekly' ? `<label class="wr-inline">Nộp mỗi tuần, hạn vào <select name="weekday">${[1, 2, 3, 4, 5, 6, 7].map((day) => `<option value="${day}" ${(schedule.weekday || 6) === day ? 'selected' : ''}>${weekdayLong[day]}</option>`).join('')}</select></label><label class="wr-inline">Mở nhập từ <select name="openWeekday"><option value="">Cả tuần (từ Thứ 2)</option>${[1, 2, 3, 4, 5, 6, 7].map((day) => `<option value="${day}" ${schedule.openWeekday === day ? 'selected' : ''}>${weekdayLong[day]}</option>`).join('')}</select></label><small>${schedule.openWeekday ? `Nhân viên nhập được từ ${weekdayLong[schedule.openWeekday]} đến hạn; trước đó báo cáo hiện nhưng bị khoá.` : 'Nộp bất kỳ ngày nào trong tuần (Thứ 2 – Chủ nhật), trễ nếu qua hạn.'}</small>` : ''}
@@ -975,20 +1280,22 @@
               <div><b>Nhân viên cụ thể</b>${checkList('userIds', users.map((item) => [item.id, `${item.name} (${item.email})`]), state.targets.userIds)}</div>
             </div>
             <small>Chọn phòng ban để giao cho cả phòng; chọn vị trí để chỉ giao cho người ở vị trí đó; chọn nhân viên cụ thể để thêm từng người.</small>
-          </fieldset>
-          <fieldset><legend>Các mục báo cáo (${state.items.length})</legend><div class="wr-edit-items" data-items>${state.items.map(itemRow).join('')}</div>
+          </fieldset>`}
+          <fieldset><legend>${isPlan ? 'Cần nộp gì khi làm xong' : 'Các mục báo cáo'} (${state.items.length})</legend><div class="wr-edit-items" data-items>${state.items.map(itemRow).join('')}</div>
             <div class="wr-add-types"><span>+ Thêm mục:</span>${Object.keys(typeLabels).map((type) => `<button type="button" data-add-type="${type}"><b>${typeIcons[type]}</b>${typeShort[type]}</button>`).join('')}</div></fieldset>
           <p class="wr-error" data-editor-error hidden></p>
-          <div class="wr-editor-actions"><button type="button" data-wr-close>Hủy</button><button type="submit" class="wr-primary">Lưu mẫu</button></div>
+          <div class="wr-editor-actions"><button type="button" data-wr-close>Hủy</button><button type="submit" class="wr-primary">${isPlan ? 'Lưu kế hoạch' : 'Lưu mẫu'}</button></div>
         </form>`);
       const form = modalBody.querySelector('[data-editor]');
       const sync = () => {
         state.name = form.name.value;
         state.deadline = form.deadline.value || '21:00';
-        state.requireBeforeCheckout = form.requireBeforeCheckout.checked;
-        state.kpi = form.kpi.checked;
+        if (form.requireBeforeCheckout) state.requireBeforeCheckout = form.requireBeforeCheckout.checked;
+        state.kpi = Boolean(form.kpi?.checked);
+        if (form.planRequired) state.required = form.planRequired.checked;
         const frequency = form.querySelector('[name="frequency"]:checked')?.value || 'daily';
-        state.schedule = { ...state.schedule, frequency, startDate: form.startDate.value, endDate: form.endDate.value };
+        state.schedule = { ...state.schedule, frequency, startDate: form.startDate ? form.startDate.value : state.schedule.startDate || '', endDate: form.endDate ? form.endDate.value : state.schedule.endDate || '' };
+        if (form.dueDate) state.schedule.dueDate = form.dueDate.value;
         if (form.querySelector('[name="weekdays"]')) state.schedule.weekdays = [...form.querySelectorAll('[name="weekdays"]:checked')].map((input) => Number(input.value));
         if (form.weekday) state.schedule.weekday = Number(form.weekday.value);
         if (form.monthDay) state.schedule.monthDay = Number(form.monthDay.value);
@@ -1045,9 +1352,9 @@
         sync();
         const error = form.querySelector('[data-editor-error]');
         try {
-          await request('/api/work-reports/templates', { method: 'POST', body: JSON.stringify({ ...state, id: template?.id }) });
+          await request(isPlan ? '/api/work-reports/plans' : '/api/work-reports/templates', { method: 'POST', body: JSON.stringify({ ...state, id: template?.id }) });
           closeModal();
-          renderTemplates();
+          if (isPlan) options.onSaved?.(); else renderTemplates();
         } catch (saveError) {
           error.textContent = saveError.message;
           error.hidden = false;
@@ -1073,6 +1380,7 @@
   }
   const loaders = {
     history: () => renderHistory(),
+    plan: () => renderPlan(),
     kpi: async () => { if (kpiView) await kpiView.load(); else kpiView = window.GusaKpi.mount(panels.kpi); },
     overview: () => renderOverview(),
     templates: () => renderTemplates(),
@@ -1096,6 +1404,9 @@
     tabs.querySelectorAll('[data-manager-only]').forEach((button) => { button.hidden = !data.canManage; });
     // Trong báo cáo ngày / tuần / tháng chỉ có Cần nộp và Lịch sử của tôi; phần quản lý nằm ở mục Quản lý báo cáo và Mẫu báo cáo.
     if (reportType) tabs.querySelectorAll('[data-manager-only]').forEach((button) => { button.hidden = true; });
+    // Kế hoạch của tôi: chỉ có trong Báo cáo ngày.
+    const planTab = tabs.querySelector('[data-wr-tab="plan"]');
+    if (planTab) planTab.hidden = reportType !== 'daily' || Boolean(managerView);
     // Quản lý báo cáo / Mẫu báo cáo: chỉ các tab quản lý, không có Cần nộp và Lịch sử của tôi.
     // Quản lý báo cáo: Tiến độ KPI + Theo dõi. Mẫu báo cáo: Mẫu báo cáo + Phòng ban & vị trí.
     // Tiến độ KPI chỉ có ở báo cáo tháng.
@@ -1109,7 +1420,17 @@
       document.body.classList.add('wr-is-manage');
       dateLabel.textContent = `Theo dõi tình hình nộp báo cáo của nhân viên · ${new Date(`${data.date}T00:00:00`).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}`;
       show('overview');
+    } else if (managerView && data.canManage && managerViewKey === 'plans') {
+      // Kế hoạch tự lên của nhân viên: trang riêng, mở từ thẻ ở Quản lý báo cáo.
+      tabs.hidden = true;
+      document.body.classList.add('wr-is-manage');
+      Object.values(panels).forEach((panel) => { panel.hidden = true; });
+      dateLabel.textContent = `Tổng quan công việc nhân viên tự tạo trong Báo cáo ngày · ${new Date(`${data.date}T00:00:00`).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+      const box = document.createElement('section');
+      box.className = 'wr-plan-admin';
+      panels.overview.after(box);
+      renderPlanAdmin(box).catch((error) => { box.innerHTML = `<p class="wr-empty">${escape(error.message)}</p>`; });
     } else if (managerView && data.canManage) show(managerTabs.includes(requested) ? requested : managerTabs[0]);
-    else if (loaders[requested] && (requested === 'history' || (data.canManage && !reportType))) show(requested);
+    else if (loaders[requested] && (requested === 'history' || (requested === 'plan' && reportType === 'daily') || (data.canManage && !reportType))) show(requested);
   }).catch((error) => { panels.mine.innerHTML = `<p class="wr-empty">${escape(error.message)}</p>`; });
 })();
