@@ -931,7 +931,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
   // Giá cấp 1 đổi sau khi cấp 2 đã duyệt: giữ giá cũ đến khi cấp 2 duyệt lại giá mới.
   function requestPriceReapproval(order, user, step, reason) {
     const finalStep = stageOrder.indexOf("final-approval-2");
-    if (!order.approvals?.["final-approval-2"] || stageOrder.indexOf(order.status) <= finalStep) {
+    if (order.status === "completed" || !order.approvals?.["final-approval-2"] || stageOrder.indexOf(order.status) <= finalStep) {
       delete order.priceReapproval;
       return false;
     }
@@ -1121,10 +1121,12 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
         const value = unitPrice(payload.sellingPrice, "Giá bán kế toán");
         order.sellingPrice.value = value;
         // Cấp 1 đã duyệt nguyên giá Bước 8 (không đặt giá thay thế) thì giá đi tiếp là giá vừa sửa.
-        if (order.level1SellingPrice && order.level1SellingPrice.source !== "adjusted-at-level-1") {
+        // Đơn đã hoàn tất giữ nguyên giá đã chốt; chỉ áp dụng cho đơn đang chạy.
+        if (order.status !== "completed" && order.level1SellingPrice && order.level1SellingPrice.source !== "adjusted-at-level-1") {
           order.level1SellingPrice = { ...order.level1SellingPrice, value };
         }
       } else if (step === "price-approval-1") {
+        if (order.status === "completed") throw new Error("Đơn đã hoàn tất, không sửa giá cấp 1 được nữa.");
         const value = unitPrice(payload.level1SellingPrice, "Giá cấp 1 chốt");
         order.level1SellingPrice = {
           ...order.level1SellingPrice,

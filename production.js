@@ -187,10 +187,10 @@ function editStepPanel(order, stage) {
     return form('xưởng tiếp nhận', `<div class="production-grid"><label>Giá sản xuất (đ/sản phẩm)<input name="unitPrice" type="number" min="1" step="1" value="${escapeHtml(order.workshop?.unitPrice || '')}" required /></label><label>Ngày giao hàng dự kiến<input name="expectedDate" type="date" value="${escapeHtml(order.workshop?.expectedDate || '')}" required /></label></div>`);
   }
   if (stage === 'selling-price') {
-    return form('giá bán kế toán', `<label>Giá bán (đ/sản phẩm)<input name="sellingPrice" type="number" min="1" step="1" value="${escapeHtml(order.sellingPrice?.value || '')}" required /></label>`, order.approvals?.['final-approval-2'] && order.level1SellingPrice?.source !== 'adjusted-at-level-1' ? '<p class="production-hint">Cấp 2 đã duyệt giá. Nếu giá thay đổi, cấp 2 sẽ được báo để duyệt lại giá mới.</p>' : '');
+    return form('giá bán kế toán', `<label>Giá bán (đ/sản phẩm)<input name="sellingPrice" type="number" min="1" step="1" value="${escapeHtml(order.sellingPrice?.value || '')}" required /></label>`, order.status !== 'completed' && order.approvals?.['final-approval-2'] && order.level1SellingPrice?.source !== 'adjusted-at-level-1' ? '<p class="production-hint">Cấp 2 đã duyệt giá. Nếu giá thay đổi, cấp 2 sẽ được báo để duyệt lại giá mới.</p>' : '');
   }
   if (stage === 'price-approval-1') {
-    return form('giá cấp 1 chốt', `<label>Giá cấp 1 chốt (đ/sản phẩm)<input name="level1SellingPrice" type="number" min="1" step="1" value="${escapeHtml(order.level1SellingPrice?.value ?? order.sellingPrice?.value ?? '')}" required /></label>`, order.approvals?.['final-approval-2'] ? '<p class="production-hint">Cấp 2 đã duyệt giá. Nếu giá thay đổi, cấp 2 sẽ được báo để duyệt lại giá mới.</p>' : '');
+    return form('giá cấp 1 chốt', `<label>Giá cấp 1 chốt (đ/sản phẩm)<input name="level1SellingPrice" type="number" min="1" step="1" value="${escapeHtml(order.level1SellingPrice?.value ?? order.sellingPrice?.value ?? '')}" required /></label>`, order.status !== 'completed' && order.approvals?.['final-approval-2'] ? '<p class="production-hint">Cấp 2 đã duyệt giá. Nếu giá thay đổi, cấp 2 sẽ được báo để duyệt lại giá mới.</p>' : '');
   }
   if (stage === 'final-approval-2') {
     return form('giá bán áp dụng', `<label>Giá bán áp dụng (đ/sản phẩm)<input name="finalSellingPrice" type="number" min="1" step="1" value="${escapeHtml(order.finalSellingPrice?.value ?? order.sellingPrice?.value ?? '')}" required /></label>`);

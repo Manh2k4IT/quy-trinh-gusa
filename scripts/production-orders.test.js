@@ -845,3 +845,29 @@ test("a price changed after level-2 approval must be approved again by level 2",
     fixture.cleanup();
   }
 });
+
+test("completed orders keep their approved price when step 8 is corrected", async () => {
+  const initial = order("completed");
+  initial.sellingPrice = { value: 560000, at: "2026-12-14T10:00:00.000Z", id: user.id, name: user.name };
+  initial.level1SellingPrice = { value: 560000, source: "step-8", at: "2026-12-15T07:10:00.000Z", id: user.id, name: user.name };
+  initial.finalSellingPrice = { value: 560000, source: "step-6", at: "2026-12-16T07:12:00.000Z", id: user.id, name: user.name };
+  initial.approvals = { "final-approval-2": { id: user.id, name: "Cấp 2", at: "2026-12-16T07:12:00.000Z" } };
+  initial.history.push(
+    { at: "2026-12-14T10:00:00.000Z", stage: "selling-price", action: "Đã tính giá bán 560.000 đ/sản phẩm", id: user.id, name: user.name, assignedTo: [user.id] },
+    { at: "2026-12-15T07:10:00.000Z", stage: "price-approval-1", action: "Duyệt cấp 1 giá bán 560.000 đ/sản phẩm", id: user.id, name: user.name, assignedTo: [user.id] },
+  );
+  const fixture = setup(initial, "product-receive");
+  setAssignments(fixture, { "selling-price": [user.id], "price-approval-1": [user.id], "final-approval-2": [user.id] });
+  try {
+    const edited = await postAction(fixture.api, "edit-step", { step: "selling-price", sellingPrice: "565000", reason: "Sửa giá" });
+    assert.equal(edited.status, 200, edited.body);
+    assert.equal(edited.body.order.sellingPrice.value, 565000);
+    assert.equal(edited.body.order.level1SellingPrice.value, 560000);
+    assert.equal(edited.body.order.finalSellingPrice.value, 560000);
+    assert.equal(edited.body.order.priceReapproval, undefined);
+    const level1 = await postAction(fixture.api, "edit-step", { step: "price-approval-1", level1SellingPrice: "565000", reason: "Sửa giá" });
+    assert.equal(level1.status, 400);
+  } finally {
+    fixture.cleanup();
+  }
+});
