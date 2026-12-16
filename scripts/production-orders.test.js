@@ -433,6 +433,9 @@ test("label printing requires a photo and advances to production", async () => {
     assert.equal(confirmed.status, 200);
     assert.equal(confirmed.body.order.status, "in-production");
     assert.equal(confirmed.body.order.labelPrint.files.length, 1);
+    const photo = await getFile(fixture.api, confirmed.body.order.labelPrint.files[0].id);
+    assert.equal(photo.status, 200);
+    assert.equal(photo.headers["Content-Type"], "image/png");
   } finally {
     fixture.cleanup();
   }
@@ -642,6 +645,7 @@ test("level-1 approves the step-8 selling price with a signature, then level 2 r
   const initial = order("price-approval-1");
   initial.workshop = { expectedDate: "2027-12-31" };
   initial.sellingPrice = { value: 250000, at: "2026-12-07T01:00:00.000Z", id: "accountant", name: "Kế toán" };
+  initial.history.push({ at: "2026-12-07T01:00:00.000Z", stage: "selling-price", action: "Đã tính giá bán 250.000 đ/sản phẩm", id: user.id, name: user.name, assignedTo: [user.id] });
   const fixture = setup(initial, "price-approval-1");
   try {
     const unsigned = await postAction(fixture.api, "approve", { approvalName: "Duyệt cấp 1" });
@@ -657,6 +661,16 @@ test("level-1 approves the step-8 selling price with a signature, then level 2 r
     assert.equal(approved.body.order.approvals["price-approval-1"].name, "Duyệt cấp 1");
     assert.match(approved.body.order.history.at(-1).action, /^Duyệt cấp 1 giá bán 250\.000 đ/);
     assert.deepEqual([approved.body.order.level1SellingPrice.value, approved.body.order.level1SellingPrice.source], [250000, "step-8"]);
+    // Sửa giá Bước 8 sau khi cấp 1 đã duyệt: giá đi tiếp phải là giá mới.
+    setAssignments(fixture, { "selling-price": [user.id], "final-approval-2": [user.id] });
+    const edited = await postAction(fixture.api, "edit-step", { step: "selling-price", sellingPrice: "265000", reason: "Sửa giá" });
+    assert.equal(edited.status, 200, edited.body);
+    assert.equal(edited.body.order.sellingPrice.value, 265000);
+    assert.equal(edited.body.order.level1SellingPrice.value, 265000);
+    assert.equal(edited.body.order.priceReapproval, undefined);
+    const finalApproved = await postAction(fixture.api, "approve", { approvalName: "Duyệt cấp 2", approvalSignature: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB" });
+    assert.equal(finalApproved.status, 200, finalApproved.body);
+    assert.match(finalApproved.body.order.history.at(-1).action, /chốt 265\.000 đ/);
   } finally {
     fixture.cleanup();
   }
@@ -779,6 +793,54 @@ test("order images are stored as files but still returned in full", async () => 
     assert.equal(files.length, 5);
     const relisted = (await getOrderList(fixture.api)).body.orders.find((item) => item.id === created.body.order.id);
     assert.equal(relisted.proposal.productImage, "data:image/png;base64,TmV3UGhvdG8=");
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("a price changed after level-2 approval must be approved again by level 2", async () => {
+  const signature = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
+  const initial = order("print-label");
+  initial.sellingPrice = { value: 560000, at: "2026-12-14T10:00:00.000Z", id: user.id, name: user.name };
+  initial.level1SellingPrice = { value: 560000, source: "step-8", at: "2026-12-15T07:10:00.000Z", id: user.id, name: user.name };
+  initial.finalSellingPrice = { value: 560000, source: "step-6", at: "2026-12-16T07:12:00.000Z", id: user.id, name: user.name };
+  initial.approvals = { "final-approval-2": { id: user.id, name: "Cấp 2", at: "2026-12-16T07:12:00.000Z" } };
+  initial.history.push(
+    { at: "2026-12-14T10:00:00.000Z", stage: "selling-price", action: "Đã tính giá bán 560.000 đ/sản phẩm", id: user.id, name: user.name, assignedTo: [user.id] },
+    { at: "2026-12-15T07:10:00.000Z", stage: "price-approval-1", action: "Duyệt cấp 1 giá bán 560.000 đ/sản phẩm", id: user.id, name: user.name, assignedTo: [user.id] },
+  );
+  const notifications = [];
+  const fixture = setup(initial, "print-label", { notifyGroup: async (message) => { notifications.push(message); return true; } });
+  setAssignments(fixture, { "selling-price": [user.id], "price-approval-1": [user.id], "final-approval-2": [user.id] });
+  try {
+    const edited = await postAction(fixture.api, "edit-step", { step: "selling-price", sellingPrice: "565000", reason: "Giá niêm yết mới" });
+    assert.equal(edited.status, 200, edited.body);
+    assert.equal(edited.body.order.status, "print-label");
+    assert.equal(edited.body.order.level1SellingPrice.value, 565000);
+    assert.deepEqual([edited.body.order.priceReapproval.previous, edited.body.order.priceReapproval.value], [560000, 565000]);
+    assert.equal(edited.body.order.finalSellingPrice.value, 560000);
+    assert.equal(edited.body.order.canReapprovePrice, true);
+    assert.ok(notifications.some((message) => /duyệt lại giá cấp 2/.test(message.body)));
+
+    // Cấp 1 sửa giá của mình thành giá khác: yêu cầu vẫn so với giá cấp 2 đã duyệt.
+    const level1 = await postAction(fixture.api, "edit-step", { step: "price-approval-1", level1SellingPrice: "570000", reason: "Cấp 1 chỉnh giá" });
+    assert.equal(level1.status, 200, level1.body);
+    assert.deepEqual([level1.body.order.level1SellingPrice.value, level1.body.order.level1SellingPrice.source], [570000, "adjusted-at-level-1"]);
+    assert.deepEqual([level1.body.order.priceReapproval.previous, level1.body.order.priceReapproval.value], [560000, 570000]);
+
+    const unsigned = await postAction(fixture.api, "reapprove-price", { approvalName: "Cấp 2" });
+    assert.equal(unsigned.status, 400);
+
+    const approved = await postAction(fixture.api, "reapprove-price", { approvalName: "Cấp 2", approvalSignature: signature });
+    assert.equal(approved.status, 200, approved.body);
+    assert.equal(approved.body.order.status, "print-label");
+    assert.equal(approved.body.order.priceReapproval, undefined);
+    assert.equal(approved.body.order.finalSellingPrice.value, 570000);
+    assert.match(approved.body.order.history.at(-1).action, /^Cấp 2 duyệt lại giá mới, chốt 570\.000 đ/);
+    assert.match(approved.body.order.history.at(-1).note, /560\.000/);
+
+    const again = await postAction(fixture.api, "reapprove-price", { approvalName: "Cấp 2", approvalSignature: signature });
+    assert.equal(again.status, 403);
   } finally {
     fixture.cleanup();
   }

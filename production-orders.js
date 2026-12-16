@@ -222,7 +222,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     "workshop-receive": (action) => action === "Xưởng nhận đủ bộ đề xuất & vải; nhập đơn giá, ngày giao dự kiến",
     "selling-price": (action) => action.startsWith("Đã tính giá bán "),
     "price-approval-1": (action) => action.startsWith("Duyệt cấp 1 giá bán ") || action.startsWith("Từ chối giá Bước 8"),
-    "final-approval-2": (action) => action.startsWith("Duyệt giá Bước 6") || action.startsWith("Từ chối giá Bước 6"),
+    "final-approval-2": (action) => action.startsWith("Duyệt giá Bước 6") || action.startsWith("Từ chối giá Bước 6") || action.startsWith("Cấp 2 duyệt lại"),
     "print-label": (action) => action === "Đã in tem và lưu ảnh xác nhận",
     "in-production": (action) => action === "Xưởng báo hoàn tất sản xuất",
     "product-receive": (action) => action.startsWith("Đã tiếp nhận "),
@@ -462,7 +462,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
 
   function serveFile(res, orderId, fileId) {
     const order = getOrders().find((item) => item.id === orderId);
-    const file = [...(order?.transfer?.files || []), ...(order?.wash?.files || []), ...(order?.wash?.returnFiles || []), ...Object.values(order?.reconcile?.photos || {}).flat(), ...(order?.handover?.files || []), ...(order?.receipt?.documentFiles || []), ...(order?.receipt?.productFiles || [])].find((item) => item.id === fileId);
+    const file = [...(order?.transfer?.files || []), ...(order?.wash?.files || []), ...(order?.wash?.returnFiles || []), ...Object.values(order?.reconcile?.photos || {}).flat(), ...(order?.handover?.files || []), ...(order?.labelPrint?.files || []), ...(order?.receipt?.documentFiles || []), ...(order?.receipt?.productFiles || [])].find((item) => item.id === fileId);
     if (!file) return send(res, 404, "Không tìm thấy file.");
     let body;
     try {
@@ -840,7 +840,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
   function publicOrder(order, user) {
     const role = stageRole(order);
     const hasFinalApproval = Boolean(order.approvals?.["final-approval-2"]);
-    const finalSellingPrice = order.finalSellingPrice?.source === "adjusted-at-final-approval"
+    const finalSellingPrice = order.priceReapproval || order.finalSellingPrice?.source === "adjusted-at-final-approval"
       ? order.finalSellingPrice
       : hasFinalApproval && (order.level1SellingPrice?.value ?? order.sellingPrice?.value) != null
         ? { ...order.finalSellingPrice, value: order.level1SellingPrice?.value ?? order.sellingPrice.value, source: "step-6" }
@@ -854,7 +854,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
       items: overLimitItems,
       lossNote: order.reconcile?.lossNote || "",
     };
-    return { ...order, finalSellingPrice, stageLabel: stages[order.status]?.label, stageStep: stages[order.status]?.step, stageRole: role, canAct: canAct(user, order), editableStages: editableStagesFor(user, order), washLossAlert };
+    return { ...order, finalSellingPrice, stageLabel: stages[order.status]?.label, stageStep: stages[order.status]?.step, stageRole: role, canAct: canAct(user, order), canReapprovePrice: canReapprovePrice(user, order), editableStages: editableStagesFor(user, order), washLossAlert };
   }
 
   async function readBody(req) {
@@ -898,6 +898,20 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
   async function act(req, res, user, orderId) {
     const payload = await readBody(req);
     if (payload.action === "edit-step") return editCompletedStep(req, res, user, orderId, payload);
+    if (payload.action === "reapprove-price") {
+      const orders = getOrders();
+      const order = orders.find((item) => item.id === orderId);
+      if (!order) return send(res, 404, "Không tìm thấy đề xuất sản xuất.");
+      if (!canReapprovePrice(user, order)) return send(res, 403, "Bạn chưa được phân công duyệt cấp 2.");
+      try {
+        reapprovePrice(order, user, payload);
+      } catch (error) {
+        return send(res, 400, error.message);
+      }
+      saveOrders(orders);
+      publish();
+      return sendJson(res, 200, { order: publicOrder(order, user) });
+    }
     const handler = Object.hasOwn(actions, payload.action) ? actions[payload.action] : null;
     if (!handler) return send(res, 400, "Thao tác không hợp lệ.");
     const orders = getOrders();
@@ -912,6 +926,74 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     if (stageRole(order) !== previous || order.status === "in-production") notifyStage(order, { includeProposalImage });
     publish();
     sendJson(res, 200, { order: publicOrder(order, user) });
+  }
+
+  // Giá cấp 1 đổi sau khi cấp 2 đã duyệt: giữ giá cũ đến khi cấp 2 duyệt lại giá mới.
+  function requestPriceReapproval(order, user, step, reason) {
+    const finalStep = stageOrder.indexOf("final-approval-2");
+    if (!order.approvals?.["final-approval-2"] || stageOrder.indexOf(order.status) <= finalStep) {
+      delete order.priceReapproval;
+      return false;
+    }
+    const value = order.level1SellingPrice?.value ?? order.sellingPrice?.value;
+    const approvedValue = order.priceReapproval?.previous ?? order.finalSellingPrice?.value;
+    if (!value || value === approvedValue) {
+      delete order.priceReapproval;
+      return false;
+    }
+    order.priceReapproval = { value, previous: approvedValue, step, reason, at: new Date().toISOString(), ...actor(user) };
+    return true;
+  }
+
+  function notifyPriceReapproval(order) {
+    const request = order.priceReapproval;
+    if (!request) return;
+    const recipients = usersWithRole(stages["final-approval-2"].role);
+    const body = `${order.code} · ${order.proposal.productCode}: ${request.name} đã sửa giá ở ${stages[request.step]?.step || "bước trước"} từ ${request.previous.toLocaleString("vi-VN")} thành ${request.value.toLocaleString("vi-VN")} đ/sản phẩm, vui lòng duyệt lại giá cấp 2.`;
+    notify(recipients, { title: "Quy trình sản xuất", body, path: `/production.html?id=${order.id}` })
+      .catch((error) => console.error("Production reapproval notification failed:", error.message));
+    const names = recipients.map((person) => person.name || person.email).filter(Boolean);
+    notifyGroup({
+      title: "Cần duyệt lại giá bán",
+      body: `${body}\nNgười được phân công: ${names.join(", ") || "chưa phân công"}.`,
+      path: `/production.html?id=${order.id}`,
+      order,
+      includeProposalImage: false,
+    }).catch((error) => console.error("Production reapproval group notification failed:", error.message));
+  }
+
+  function canReapprovePrice(user, order) {
+    return Boolean(order.priceReapproval) && getUserRoles(user).includes(stages["final-approval-2"].role);
+  }
+
+  function reapprovePrice(order, user, payload) {
+    if (!order.priceReapproval) throw new Error("Giá bán không có thay đổi cần duyệt lại.");
+    const approvalName = text(payload.approvalName, 150);
+    const approvalSignature = typeof payload.approvalSignature === "string" ? payload.approvalSignature : "";
+    if (!approvalName) throw new Error("Vui lòng nhập họ và tên người duyệt.");
+    if (!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(approvalSignature) || approvalSignature.length > 256 * 1024) {
+      throw new Error("Vui lòng ký xác nhận trước khi duyệt.");
+    }
+    const adjusted = Object.prototype.hasOwnProperty.call(payload, "finalSellingPrice");
+    const value = amount(adjusted ? payload.finalSellingPrice : order.priceReapproval.value, { integer: true });
+    if (!value) throw new Error("Vui lòng nhập giá bán cuối cùng hợp lệ.");
+    const now = new Date().toISOString();
+    order.finalSellingPrice = { value, source: adjusted ? "adjusted-at-final-approval" : "step-6", at: now, ...actor(user) };
+    order.approvals = { ...order.approvals, "final-approval-2": { ...actor(user), name: approvalName, signatureData: approvalSignature, at: now } };
+    const previous = order.priceReapproval.previous;
+    delete order.priceReapproval;
+    const assignedTo = getAssignees()[stages["final-approval-2"].role] || [];
+    order.history.push({
+      at: now,
+      stage: "final-approval-2",
+      action: adjusted
+        ? `Cấp 2 duyệt lại, chốt giá thay thế ${value.toLocaleString("vi-VN")} đ/sản phẩm`
+        : `Cấp 2 duyệt lại giá mới, chốt ${value.toLocaleString("vi-VN")} đ/sản phẩm`,
+      ...actor(user),
+      ...(assignedTo.length ? { assignedTo } : {}),
+      note: [`Giá đã duyệt trước: ${Number(previous || 0).toLocaleString("vi-VN")} đ/sản phẩm`, text(payload.note, 500)].filter(Boolean).join(". "),
+    });
+    order.updatedAt = now;
   }
 
   async function editCompletedStep(req, res, user, orderId, payload) {
@@ -1036,10 +1118,25 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
         order.proposal.deliveryDate = expectedDate;
         proposalImageChanged = true;
       } else if (step === "selling-price") {
-        order.sellingPrice.value = unitPrice(payload.sellingPrice, "Giá bán kế toán");
+        const value = unitPrice(payload.sellingPrice, "Giá bán kế toán");
+        order.sellingPrice.value = value;
+        // Cấp 1 đã duyệt nguyên giá Bước 8 (không đặt giá thay thế) thì giá đi tiếp là giá vừa sửa.
+        if (order.level1SellingPrice && order.level1SellingPrice.source !== "adjusted-at-level-1") {
+          order.level1SellingPrice = { ...order.level1SellingPrice, value };
+        }
+      } else if (step === "price-approval-1") {
+        const value = unitPrice(payload.level1SellingPrice, "Giá cấp 1 chốt");
+        order.level1SellingPrice = {
+          ...order.level1SellingPrice,
+          value,
+          source: value === order.sellingPrice?.value ? "step-8" : "adjusted-at-level-1",
+          at: new Date().toISOString(),
+          ...actor(user),
+        };
       } else if (step === "final-approval-2") {
         const value = unitPrice(payload.finalSellingPrice, "Giá bán áp dụng");
         order.finalSellingPrice = { ...order.finalSellingPrice, value, source: "adjusted-at-final-approval", at: new Date().toISOString(), ...actor(user) };
+        delete order.priceReapproval;
       } else if (step === "print-label") {
         if (Array.isArray(payload.files) && payload.files.length) {
           order.labelPrint.files = replaceFiles(order.labelPrint.files, payload.files);
@@ -1059,6 +1156,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
         }
       }
 
+      const reapprovalRequested = ["selling-price", "price-approval-1"].includes(step) && requestPriceReapproval(order, user, step, reason);
       const completedEntry = completedStepEntry(order, step);
       order.history.push({
         at: new Date().toISOString(),
@@ -1085,6 +1183,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
         order,
         includeProposalImage: proposalImageChanged,
       }).catch((error) => console.error("Production correction group notification failed:", error.message));
+      if (reapprovalRequested) notifyPriceReapproval(order);
       publish();
       sendJson(res, 200, { order: publicOrder(order, user), correctedBy: completedEntry?.name });
     } catch (error) {
@@ -1127,7 +1226,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
     const user = getCurrentUser(req);
     if (!user || user.status !== "active") return send(res, 403, "Forbidden"), true;
     // Số hồ sơ đang chờ người dùng xử lý — dùng cho chấm đỏ trên menu.
-    if (req.method === "GET" && pathname === "/api/production/count") return sendJson(res, 200, { count: viewOrders().filter((order) => canAct(user, order)).length }), true;
+    if (req.method === "GET" && pathname === "/api/production/count") return sendJson(res, 200, { count: viewOrders().filter((order) => canAct(user, order) || canReapprovePrice(user, order)).length }), true;
     if (!canView(user)) return send(res, 403, "Bạn chưa được phân công trong quy trình sản xuất."), true;
     try {
       if (req.method === "GET" && pathname === "/api/production") serveList(req, res, user);
@@ -1145,7 +1244,7 @@ function createProductionOrders({ dataPath, users, getCurrentUser, isManagementU
 
   // Hồ sơ đang chờ người dùng xử lý — dùng cho chuông thông báo.
   function pendingFor(user) {
-    return viewOrders().filter((order) => canAct(user, order)).map((order) => ({ id: order.id, code: order.code, productCode: order.proposal.productCode, updatedAt: order.updatedAt, step: roles[stageRole(order)].label }));
+    return viewOrders().filter((order) => canAct(user, order) || canReapprovePrice(user, order)).map((order) => ({ id: order.id, code: order.code, productCode: order.proposal.productCode, updatedAt: order.updatedAt, step: roles[stageRole(order)].label }));
   }
 
   function washLossAlertsFor(user) {

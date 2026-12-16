@@ -50,7 +50,7 @@ async function load() {
     document.querySelector('[data-open-create]').hidden = !state.me.canCreate;
     document.querySelector('[data-open-settings]').hidden = !state.me.canManage;
     if (!state.me.canManage && !state.me.roles.length) statusText.textContent = 'Bạn đang ở chế độ xem. Liên hệ CEO/Quản trị để được phân công.';
-    if (activeTab === 'mine' && !state.orders.some((order) => order.canAct) && !list.dataset.loaded) activeTab = 'all';
+    if (activeTab === 'mine' && !state.orders.some((order) => order.canAct || order.canReapprovePrice) && !list.dataset.loaded) activeTab = 'all';
     list.dataset.loaded = '1';
     render();
     const openId = new URLSearchParams(location.search).get('id');
@@ -70,7 +70,7 @@ async function load() {
 function filteredOrders() {
   const query = searchInput.value.trim().toLowerCase();
   return state.orders.filter((order) => {
-    if (activeTab === 'mine' && !order.canAct) return false;
+    if (activeTab === 'mine' && !order.canAct && !order.canReapprovePrice) return false;
     if (activeTab === 'active' && ['in-production', 'completed'].includes(order.status)) return false;
     if (activeTab === 'producing' && order.status !== 'in-production') return false;
     if (activeTab === 'loss' && !order.washLossAlert?.exceeded) return false;
@@ -84,7 +84,7 @@ function render() {
   document.querySelectorAll('[data-tab]').forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === activeTab)));
   const lossTab = document.querySelector('[data-tab="loss"]');
   if (lossTab) lossTab.hidden = !state.me.canManage;
-  const mineCount = state.orders.filter((order) => order.canAct).length;
+  const mineCount = state.orders.filter((order) => order.canAct || order.canReapprovePrice).length;
   const mineTab = document.querySelector('[data-tab="mine"]');
   mineTab.innerHTML = `Việc của tôi${mineCount ? ` <span class="notification-badge is-inline">${mineCount > 99 ? '99+' : mineCount}</span>` : ''}`;
   const counts = state.orders.reduce((result, order) => ({ ...result, [order.status]: (result[order.status] || 0) + 1 }), {});
@@ -96,7 +96,7 @@ function render() {
   list.innerHTML = orders.length ? orders.map((order) => `
     <div class="production-item-wrap"><button type="button" class="production-item" data-open-order="${order.id}">
       <span class="production-item-main">
-        <span class="production-item-code">${escapeHtml(order.code)}${order.canAct ? '<em>Cần bạn xử lý</em>' : ''}${order.washLossAlert?.exceeded ? `<em class="is-danger">Hao hụt &gt; 5%: ${escapeHtml(order.washLossAlert.items.map((item) => `${item.fabricCode} (${item.lossPercent}%)`).join(', '))}</em>` : ''}${isOverdue(order) ? '<em class="is-danger">Trễ hạn giao</em>' : ''}</span>
+        <span class="production-item-code">${escapeHtml(order.code)}${order.canAct || order.canReapprovePrice ? '<em>Cần bạn xử lý</em>' : ''}${order.washLossAlert?.exceeded ? `<em class="is-danger">Hao hụt &gt; 5%: ${escapeHtml(order.washLossAlert.items.map((item) => `${item.fabricCode} (${item.lossPercent}%)`).join(', '))}</em>` : ''}${isOverdue(order) ? '<em class="is-danger">Trễ hạn giao</em>' : ''}</span>
         <strong>${escapeHtml(order.proposal.productCode)} · ${escapeHtml(order.proposal.productName)}</strong>
         <span class="production-muted">SL ${formatNumber(order.proposal.quantity)} · Lập bởi ${escapeHtml(order.createdBy.name)} · Cập nhật ${formatDateTime(order.updatedAt)}</span>
       </span>
@@ -155,7 +155,7 @@ function isStepCompletionEntry(item) {
     'workshop-receive': () => action === 'Xưởng nhận đủ bộ đề xuất & vải; nhập đơn giá, ngày giao dự kiến',
     'selling-price': () => action.startsWith('Đã tính giá bán '),
     'price-approval-1': () => action.startsWith('Duyệt cấp 1 giá bán ') || action.startsWith('Từ chối giá Bước 8'),
-    'final-approval-2': () => action.startsWith('Duyệt giá Bước 6') || action.startsWith('Từ chối giá Bước 6'),
+    'final-approval-2': () => action.startsWith('Duyệt giá Bước 6') || action.startsWith('Từ chối giá Bước 6') || action.startsWith('Cấp 2 duyệt lại'),
     'print-label': () => action === 'Đã in tem và lưu ảnh xác nhận',
     'in-production': () => action === 'Xưởng báo hoàn tất sản xuất',
     'product-receive': () => action.startsWith('Đã tiếp nhận '),
@@ -187,7 +187,10 @@ function editStepPanel(order, stage) {
     return form('xưởng tiếp nhận', `<div class="production-grid"><label>Giá sản xuất (đ/sản phẩm)<input name="unitPrice" type="number" min="1" step="1" value="${escapeHtml(order.workshop?.unitPrice || '')}" required /></label><label>Ngày giao hàng dự kiến<input name="expectedDate" type="date" value="${escapeHtml(order.workshop?.expectedDate || '')}" required /></label></div>`);
   }
   if (stage === 'selling-price') {
-    return form('giá bán kế toán', `<label>Giá bán (đ/sản phẩm)<input name="sellingPrice" type="number" min="1" step="1" value="${escapeHtml(order.sellingPrice?.value || '')}" required /></label>`);
+    return form('giá bán kế toán', `<label>Giá bán (đ/sản phẩm)<input name="sellingPrice" type="number" min="1" step="1" value="${escapeHtml(order.sellingPrice?.value || '')}" required /></label>`, order.approvals?.['final-approval-2'] && order.level1SellingPrice?.source !== 'adjusted-at-level-1' ? '<p class="production-hint">Cấp 2 đã duyệt giá. Nếu giá thay đổi, cấp 2 sẽ được báo để duyệt lại giá mới.</p>' : '');
+  }
+  if (stage === 'price-approval-1') {
+    return form('giá cấp 1 chốt', `<label>Giá cấp 1 chốt (đ/sản phẩm)<input name="level1SellingPrice" type="number" min="1" step="1" value="${escapeHtml(order.level1SellingPrice?.value ?? order.sellingPrice?.value ?? '')}" required /></label>`, order.approvals?.['final-approval-2'] ? '<p class="production-hint">Cấp 2 đã duyệt giá. Nếu giá thay đổi, cấp 2 sẽ được báo để duyệt lại giá mới.</p>' : '');
   }
   if (stage === 'final-approval-2') {
     return form('giá bán áp dụng', `<label>Giá bán áp dụng (đ/sản phẩm)<input name="finalSellingPrice" type="number" min="1" step="1" value="${escapeHtml(order.finalSellingPrice?.value ?? order.sellingPrice?.value ?? '')}" required /></label>`);
@@ -434,7 +437,40 @@ function photoUploadField(name, title, { multiple = false, required = false, hin
   </label>`;
 }
 
+function priceReapprovalPanel(order) {
+  const request = order.priceReapproval;
+  if (!request || !order.canReapprovePrice) return '';
+  return `<section class="production-action" data-action-form data-reapprove><h3>Bước 10 · Duyệt lại giá bán</h3>
+    <p class="production-hint">${escapeHtml(request.name)} đã sửa giá ở ${escapeHtml(state.stages[request.step]?.step || 'bước trước')} lúc ${formatDateTime(request.at)}${request.reason ? `. Lý do: ${escapeHtml(request.reason)}` : ''}.</p>
+    <div class="production-approval-price-grid">
+      <div><span>Giá cấp 2 đã duyệt</span><strong>${formatNumber(request.previous)} đ/sp</strong></div>
+      <div><span>Giá mới cần duyệt</span><strong>${formatNumber(request.value)} đ/sp</strong></div>
+    </div>
+    <div class="production-approval-signature-box">
+      <h4>Chữ ký duyệt cấp 2</h4>
+      <canvas class="production-signature" width="600" height="200" aria-label="Bảng ký duyệt" data-approval-signature></canvas>
+      <div class="production-signature-actions"><span data-approval-signature-status>Chưa có chữ ký</span><button class="production-link-button" type="button" data-clear-approval-signature>Xóa / Ký lại</button></div>
+      <label>Họ và tên người duyệt<input name="approvalName" maxlength="150" value="${escapeHtml(state.me.name || '')}" required /></label>
+    </div>
+    <div class="production-rejection-box" data-final-price-box hidden>
+      <h4>Điền giá cuối cùng khác</h4>
+      <label>Giá bán cuối cùng thay thế (đ/sản phẩm)<input name="finalSellingPrice" type="number" min="1" step="1" inputmode="numeric" required /></label>
+      <div class="production-form-actions"><button class="production-button is-ghost" type="button" data-cancel-reject>Quay lại</button><button class="production-button" type="button" data-action="approve-final-price" disabled data-approve-button>Chốt giá thay thế &amp; duyệt</button></div>
+    </div>
+    <div class="production-form-actions" data-approval-actions><button class="production-button is-danger" type="button" data-show-reject>Từ chối giá mới</button><button class="production-button" type="button" data-action="approve" disabled data-approve-button>Duyệt giá mới</button></div>
+    <p class="production-error" data-action-error role="alert"></p></section>`;
+}
+
 function actionPanel(order) {
+  const reapproval = priceReapprovalPanel(order);
+  if (reapproval) {
+    const stagePanel = order.canAct ? stageActionPanel(order) : '';
+    return `${reapproval}${stagePanel}`;
+  }
+  return stageActionPanel(order);
+}
+
+function stageActionPanel(order) {
   if (!order.canAct) {
     const waiting = order.stageRole ? (state.assignees[order.stageRole] || []).map((user) => user.name).join(', ') : '';
     return order.stageRole ? `<p class="production-waiting">Đang chờ: <strong>${escapeHtml(waiting || state.roles[order.stageRole]?.label || state.roles[order.stageRole] || '')}</strong></p>` : '';
@@ -794,6 +830,7 @@ function openDetail(orderId, options = {}) {
     ${stepper(order)}
     ${rejection ? `<p class="production-alert">Bị từ chối bởi ${escapeHtml(rejection.name)}: ${escapeHtml(rejection.note)}</p>` : ''}
     ${order.washLossAlert?.exceeded ? `<p class="production-alert"><strong>Cảnh báo hao hụt vượt 5%:</strong> ${escapeHtml(order.washLossAlert.items.map((item) => `${item.fabricCode} (${item.lossPercent}%)`).join(', '))}${order.washLossAlert.lossNote ? `<br><strong>Lý do:</strong> ${escapeHtml(order.washLossAlert.lossNote)}` : ''}</p>` : ''}
+    ${order.priceReapproval ? `<p class="production-alert">Giá bán đã được sửa thành <strong>${formatNumber(order.priceReapproval.value)} đ/sản phẩm</strong>, đang chờ cấp 2 duyệt lại. Giá áp dụng hiện tại vẫn là ${formatNumber(order.priceReapproval.previous)} đ/sản phẩm.</p>` : ''}
     ${isOverdue(order) ? `<p class="production-alert">Đã quá ngày giao dự kiến ${formatDate(order.workshop.expectedDate)}.</p>` : ''}
     ${mainAction ? `<div class="production-detail-layout"><div class="production-detail-action-column">${mainAction}</div><section class="production-section production-detail-proposal"><div class="production-section-head"><h3>Phiếu đề xuất sản xuất</h3><button class="production-button is-secondary" type="button" data-print-proposal>In phiếu đề xuất sản xuất</button></div>${proposalCompactPreview(order)}</section></div>` : `<section class="production-section"><div class="production-section-head"><h3>Phiếu đề xuất sản xuất</h3><button class="production-button is-secondary" type="button" data-print-proposal>In phiếu đề xuất sản xuất</button></div>${proposalCompactPreview(order)}</section>`}
     ${order.handover?.files?.length ? `<section class="production-section"><h3>Bàn giao cho phòng sản xuất</h3>${infoRows([['Người bàn giao', escapeHtml(order.handover.name)], ['Thời gian', formatDateTime(order.handover.at)]])}${fileList(order, order.handover.files)}</section>` : ''}
@@ -1024,6 +1061,7 @@ async function runAction(button) {
       }
     }
   }
+  if (form.hasAttribute('data-reapprove')) payload.action = 'reapprove-price';
   if (action === 'prepare-fabric' || action === 'prepare-fabric-before-wash') Object.assign(payload, sizeTablePayload(form.querySelector('[data-size-table]')));
   if (action === 'reconcile') Object.assign(payload, { fabrics: collectFabrics(form), lossNote: value('lossNote'), erpConfirmed: checked('erpConfirmed'), proposalPrinted: checked('proposalPrinted') });
   if (action === 'handover') payload.signed = checked('signed');
@@ -1091,6 +1129,8 @@ async function runStepEdit(button) {
     Object.assign(payload, { unitPrice: value('unitPrice'), expectedDate: value('expectedDate') });
   } else if (step === 'selling-price') {
     payload.sellingPrice = value('sellingPrice');
+  } else if (step === 'price-approval-1') {
+    payload.level1SellingPrice = value('level1SellingPrice');
   } else if (step === 'final-approval-2') {
     payload.finalSellingPrice = value('finalSellingPrice');
   } else if (step === 'in-production') {
