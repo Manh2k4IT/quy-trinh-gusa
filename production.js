@@ -1299,11 +1299,19 @@ function initializeApprovalSignature() {
   }));
   form?.querySelector('[name="approvalName"]')?.addEventListener('input', refreshApproveButton);
   form?.querySelector('[name="suggestedSellingPrice"]')?.addEventListener('input', refreshApproveButton);
-  detail.querySelector('[data-clear-approval-signature]').addEventListener('click', () => {
+  const clearButton = detail.querySelector('[data-clear-approval-signature]');
+  const clearApprovalSignature = () => {
     context.clearRect(0, 0, canvas.width, canvas.height);
     delete canvas.dataset.signed;
     status.textContent = 'Chưa có chữ ký';
     approveButtons.forEach((button) => { button.disabled = true; });
+  };
+  clearButton.addEventListener('click', clearApprovalSignature);
+  window.attachSignatureUpload?.(canvas, {
+    anchor: clearButton,
+    buttonClass: 'production-link-button',
+    onLoad: () => { canvas.dataset.signed = 'true'; status.textContent = 'Đã có chữ ký'; refreshApproveButton(); },
+    onError: (message) => { clearApprovalSignature(); status.textContent = message; },
   });
 }
 
@@ -1363,6 +1371,12 @@ function clearSignature() {
   signatureStatus.textContent = 'Chưa có chữ ký';
 }
 createForm.querySelector('[data-clear-signature]').addEventListener('click', clearSignature);
+window.attachSignatureUpload?.(signatureCanvas, {
+  anchor: createForm.querySelector('[data-clear-signature]'),
+  buttonClass: 'production-link-button',
+  onLoad: () => { hasSignature = true; signatureStatus.textContent = 'Đã có chữ ký'; },
+  onError: (message) => { clearSignature(); signatureStatus.textContent = message; },
+});
 
 const variantRows = createForm.querySelector('[data-variant-rows]');
 function addVariant(row = {}) {

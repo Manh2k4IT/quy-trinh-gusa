@@ -1,7 +1,7 @@
 (function () {
 const signaturePanel = document.createElement('fieldset');
 signaturePanel.className = 'proposal-signature-panel';
-signaturePanel.innerHTML = '<legend>Chữ ký người đề xuất <span>(bắt buộc)</span></legend><p>Dùng chuột hoặc ngón tay để ký trong khung bên dưới.</p><canvas width="600" height="200" aria-label="Bảng vẽ chữ ký tay"></canvas><div><span data-signature-status role="status">Chưa có chữ ký</span><button type="button" data-clear-signature>Xóa / Ký lại</button></div><input type="hidden" name="signatureData" />';
+signaturePanel.innerHTML = '<legend>Chữ ký người đề xuất <span>(bắt buộc)</span></legend><p>Dùng chuột hoặc ngón tay để ký trong khung bên dưới, hoặc bấm "Thêm chữ ký (ảnh)" để dùng ảnh chữ ký có sẵn.</p><canvas width="600" height="200" aria-label="Bảng vẽ chữ ký tay"></canvas><div><span data-signature-status role="status">Chưa có chữ ký</span><button type="button" data-clear-signature>Xóa / Ký lại</button></div><input type="hidden" name="signatureData" />';
 form.querySelector('[name="reason"]').closest('label').after(signaturePanel);
 const signatureNameLabel = document.createElement('label');
 signatureNameLabel.className = 'proposal-signature-name-field';
@@ -66,6 +66,11 @@ function clearSignature() {
   window.syncProposalDocument?.();
 }
 signaturePanel.querySelector('[data-clear-signature]').addEventListener('click', clearSignature);
+window.attachSignatureUpload?.(signatureCanvas, {
+  anchor: signaturePanel.querySelector('[data-clear-signature]'),
+  onLoad: saveSignature,
+  onError: (message) => { clearSignature(); signatureStatus.textContent = message; },
+});
 form.addEventListener('reset', clearSignature);
 window.validateProposalSignature = function () {
   if (signatureInput.value) return true;
