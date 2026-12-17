@@ -1088,8 +1088,8 @@ if (sidebarScroll) {
       // Khu MVGSM (Bảng MVGSM tổng, Quản lý báo cáo, Mẫu báo cáo): chỉ Admin, CEO và Quản lý cấp 1.
       const canUseMvgsm = ['admin', 'ceo', 'manager'].includes(user?.role);
       sidebarScroll.querySelectorAll('[data-mvgsm-label], [data-mvgsm-menu], [data-wr-templates-menu]').forEach((element) => { element.hidden = !canUseMvgsm; });
-      // Dòng tiền: chỉ Admin/CEO, Kế toán trưởng, Kế toán và Sale.
-      const canUseCashFlow = ['admin', 'ceo', 'accountant', 'bookkeeper', 'sale'].includes(user?.role);
+      // Dòng tiền: tạm ẩn khỏi menu với mọi người (trang và dữ liệu vẫn giữ).
+      const canUseCashFlow = false;
       sidebarScroll.querySelectorAll('[data-cashflow-label], [aria-label="Menu dòng tiền"] .menu-item').forEach((element) => { element.hidden = !canUseCashFlow; });
       document.querySelectorAll('[data-report-access]').forEach((card) => {
         // HCNS sees every report except the payment and accounting-team ones.
