@@ -106,8 +106,8 @@
                 const latest = latestAttachment(entry, metric.itemId);
                 const ratio = metric.kpiType === 'ratio';
                 return `<tr>
-                  <td class="kpi-sheet-name"><b>${escape(metric.label)}</b>${ratio ? '<small>Tỷ lệ %</small>' : ''}${latest ? `<div class="kpi-sheet-attach">${attachmentChips(latest.attachments[metric.itemId], true)}</div>` : ''}</td>
-                  <td>${metric.target ? `${number(metric.target, 2)}${ratio ? '%' : ''}` : '<span class="kpi-muted">Chưa đặt</span>'}</td>
+                  <td class="kpi-sheet-name"><b>${escape(metric.label)}</b>${ratio ? '<small>Tỷ lệ %</small>' : ''}${metric.direction === 'lower' ? `<small class="kpi-inverse" title="Tỉ lệ = MAX(0, 1 + (chỉ tiêu − giá trị) / MAX)">Chỉ số ngược · MAX ${number(metric.kpiMax, 2)}</small>` : ''}${latest ? `<div class="kpi-sheet-attach">${attachmentChips(latest.attachments[metric.itemId], true)}</div>` : ''}</td>
+                  <td>${metric.target !== null && metric.target !== undefined ? `${metric.direction === 'lower' ? '≤ ' : ''}${number(metric.target, 2)}${ratio ? '%' : ''}` : '<span class="kpi-muted">Chưa đặt</span>'}</td>
                   <td><b>${metric.count ? number(metric.total, 2) : '—'}</b></td>
                   <td>${ratio ? (metric.base ? number(metric.base, 2) : '—') : ''}</td>
                   <td>${metric.weight ? number(metric.weight, 1) : '—'}</td>

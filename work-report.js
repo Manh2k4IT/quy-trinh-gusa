@@ -1243,9 +1243,12 @@
         ${item.type === 'number' && state.kpi ? `<div class="wr-kpi-item">
           <label>Kiểu chỉ số <select data-prop="kpiType"><option value="count" ${item.kpiType !== 'ratio' ? 'selected' : ''}>Số lượng</option><option value="ratio" ${item.kpiType === 'ratio' ? 'selected' : ''}>Tỷ lệ % (có ô Tổng)</option></select></label>
           <label>🎯 ${item.kpiType === 'ratio' ? 'Tỷ lệ cần đạt (%)' : 'Chỉ tiêu tháng'} <input type="number" min="0" step="any" value="${escape(item.target ?? '')}" placeholder="${item.kpiType === 'ratio' ? '100' : 'VD: 87000'}" data-prop="target" /></label>
+          <label>Chiều đánh giá <select data-prop="kpiDirection"><option value="higher" ${item.kpiDirection !== 'lower' ? 'selected' : ''}>Càng cao càng tốt</option><option value="lower" ${item.kpiDirection === 'lower' ? 'selected' : ''}>Chỉ số ngược (càng thấp càng tốt)</option></select></label>
+          ${item.kpiDirection === 'lower' ? `<label>📉 MAX (mức tối đa) <input type="number" min="0" step="any" value="${escape(item.kpiMax ?? '')}" placeholder="Trống = bằng chỉ tiêu" data-prop="kpiMax" /></label>` : ''}
           <label>⭐ Điểm chuẩn <input type="number" min="0" step="any" value="${escape(item.weight ?? '')}" placeholder="VD: 15" data-prop="weight" /></label>
           <label>🚀 Tính vượt tối đa (%) <input type="number" min="100" max="300" step="any" value="${escape(item.maxRate ?? '')}" placeholder="Trống = không vượt (100%)" data-prop="maxRate" /></label>
           ${item.kpiType === 'ratio' ? `<p class="wr-kpi-help">Mỗi lần nộp, nhân viên nhập <b>Đã làm được</b> / <b>Tổng số phải làm</b> của riêng họ (VD: được giao 3 việc, làm xong 3 → 3/3 = 100%). Ô "Tỷ lệ cần đạt" là mức % chung cho mọi người, để trống = 100%.${item.target && item.target < 50 ? ` <b class="is-warn">⚠ ${escape(item.target)}% là rất thấp — có phải bạn đang nhập số việc? Số việc để nhân viên nhập ở ô Tổng.</b>` : ''}</p>` : ''}
+          ${item.kpiDirection === 'lower' ? `<p class="wr-kpi-help">Chỉ số ngược: tỉ lệ hoàn thành = MAX(0, 1 + (chỉ tiêu − giá trị) / MAX). Giá trị bằng chỉ tiêu → 100%; thấp hơn chỉ tiêu → trên 100% (tính vượt tới mức ở ô bên trên); cao hơn chỉ tiêu → giảm dần, không dưới 0%.${item.kpiType === 'ratio' ? ' Với tỷ lệ %, giá trị là Đã làm được / Tổng × 100.' : ''}</p>` : ''}
         </div>` : ''}
         ${item.type === 'file' ? `<label class="wr-edit-count">Số file tối thiểu <input type="number" min="1" max="3" value="${item.minFiles || 1}" data-prop="minFiles" /></label>` : ''}
       </div>
@@ -1307,7 +1310,7 @@
           item.extras = (item.extras || []).filter((extra) => extra.type !== item.type).map((extra) => ({ ...extra, required: Boolean(row.querySelector(`[data-extra-required="${extra.type}"]`)?.checked) }));
           row.querySelectorAll('[data-prop]').forEach((input) => {
             const prop = input.dataset.prop;
-            item[prop] = input.type === 'checkbox' ? input.checked : prop === 'options' ? input.value.split(',').map((value) => value.trim()).filter(Boolean) : ['minPhotos', 'minFiles'].includes(prop) ? Number(input.value) : ['target', 'weight', 'maxRate'].includes(prop) ? (input.value === '' ? undefined : Number(input.value)) : input.value;
+            item[prop] = input.type === 'checkbox' ? input.checked : prop === 'options' ? input.value.split(',').map((value) => value.trim()).filter(Boolean) : ['minPhotos', 'minFiles'].includes(prop) ? Number(input.value) : ['target', 'weight', 'maxRate', 'kpiMax'].includes(prop) ? (input.value === '' ? undefined : Number(input.value)) : input.value;
           });
         });
       };
@@ -1315,7 +1318,7 @@
       form.querySelectorAll('[data-filter-list]').forEach((search) => {
         search.oninput = () => search.parentElement.querySelectorAll('label').forEach((label) => { label.hidden = !label.textContent.toLowerCase().includes(search.value.trim().toLowerCase()); });
       });
-      form.querySelectorAll('[data-prop="type"], [data-prop="kpiType"]').forEach((select) => { select.onchange = () => { sync(); render(); }; });
+      form.querySelectorAll('[data-prop="type"], [data-prop="kpiType"], [data-prop="kpiDirection"]').forEach((select) => { select.onchange = () => { sync(); render(); }; });
       form.querySelectorAll('[data-prop="target"]').forEach((input) => { input.onchange = () => { sync(); render(); }; });
       form.querySelectorAll('[data-prop="weight"]').forEach((input) => { input.oninput = () => { sync(); const total = state.items.reduce((sum, item) => sum + (item.type === 'number' && item.weight > 0 ? item.weight : 0), 0); const note = form.querySelector('[data-weight-total]'); if (note) { note.textContent = `Tổng điểm chuẩn: ${total.toLocaleString('vi-VN')}/100`; note.classList.toggle('is-off', total !== 100); } }; });
       form.querySelectorAll('[data-toggle-extra]').forEach((button) => {

@@ -229,7 +229,10 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
         ...(type === "select" ? { options } : {}),
         ...(type === "photo" ? { minPhotos: Math.max(1, Math.min(maxPhotosPerItem, Math.round(Number(item.minPhotos) || 1))) } : {}),
         ...(type === "file" ? { minFiles: Math.max(1, Math.min(maxFilesPerItem, Math.round(Number(item.minFiles) || 1))) } : {}),
-        ...(type === "number" && Number(item.target) > 0 ? { target: Number(item.target) } : {}),
+        // Chỉ số ngược (càng thấp càng tốt) được phép đặt chỉ tiêu 0, ví dụ "0 lỗi".
+        ...(type === "number" && (Number(item.target) > 0 || (item.kpiDirection === "lower" && item.target !== "" && item.target !== null && Number(item.target) === 0)) ? { target: Number(item.target) } : {}),
+        ...(type === "number" && item.kpiDirection === "lower" ? { kpiDirection: "lower" } : {}),
+        ...(type === "number" && item.kpiDirection === "lower" && Number(item.kpiMax) > 0 ? { kpiMax: Number(item.kpiMax) } : {}),
         ...(type === "number" && item.kpiType === "ratio" ? { kpiType: "ratio" } : {}),
         ...(type === "number" && Number(item.weight) > 0 ? { weight: Math.min(1000, Number(item.weight)) } : {}),
         // Above 100: points keep growing past the target, up to this completion rate.
@@ -477,11 +480,19 @@ function createWorkReports({ dataPath, users, getCurrentUser, isManagementUser, 
           const base = ratio ? answers.reduce((sum, answer) => sum + (Number.isFinite(answer.total) ? answer.total : 0), 0) : null;
           // A ratio item is measured against 100% when no target was set.
           const target = item.target ?? (ratio ? 100 : null);
-          const achieved = !target || !values.length ? null : ratio ? (base > 0 ? Math.round(((total / base) * 100 / target) * 100) : null) : Math.round((total / target) * 100);
+          // Chỉ số ngược (càng thấp càng tốt): tỉ lệ = MAX(0, 1 + (chỉ tiêu - giá trị) / MAX); MAX trống thì lấy chỉ tiêu.
+          const inverse = item.kpiDirection === "lower";
+          const measured = ratio ? (base > 0 ? (total / base) * 100 : null) : total;
+          const scale = inverse ? (item.kpiMax || target) : null;
+          const achieved = target === null || !values.length || measured === null
+            ? null
+            : inverse
+              ? (scale > 0 ? Math.round(Math.max(0, 1 + (target - measured) / scale) * 100) : null)
+              : target > 0 ? Math.round((measured / target) * 100) : null;
           const weight = item.weight ?? null;
           const cap = item.maxRate || 100;
           const points = weight ? Math.round((weight * Math.min(achieved ?? 0, cap)) / 100) : null;
-          return { itemId: item.id, label: item.label, kpiType: ratio ? "ratio" : "count", count: values.length, total, base, average, target, achieved, weight, points, cap };
+          return { itemId: item.id, label: item.label, kpiType: ratio ? "ratio" : "count", direction: inverse ? "lower" : "higher", kpiMax: inverse ? scale : null, count: values.length, total, base, average, target, achieved, weight, points, cap };
         });
         return {
           templateId: template.id,

@@ -102,7 +102,7 @@ test('KPI summary: only KPI templates, submission rate and number items against 
     const [entry] = a.templates;
     assert.deepEqual([entry.due, entry.submitted, entry.late], [3, 2, 1]);
     // The month adds up its reports: 80 + 120 = 200 against a monthly target of 100.
-    assert.deepEqual(entry.metrics, [{ itemId: 'sales', label: 'Doanh thu', kpiType: 'count', count: 2, total: 200, base: null, average: 100, target: 100, achieved: 200, weight: null, points: null, cap: 100 }]);
+    assert.deepEqual(entry.metrics, [{ itemId: 'sales', label: 'Doanh thu', kpiType: 'count', direction: 'higher', kpiMax: null, count: 2, total: 200, base: null, average: 100, target: 100, achieved: 200, weight: null, points: null, cap: 100 }]);
     assert.equal(entry.kpiPercent, 100);
     assert.deepEqual(entry.reports.map((item) => item.values.sales), [80, 120]);
     // The personal Lương & KPI page asks for scope=me: an Admin then sees only themself.
@@ -271,6 +271,31 @@ test("an item may count beyond its target up to its own cap", async () => {
     // Web 113% counts in full (cap 120%) → 90 × 113% = 102; SEO 150% stays at 100% → 10.
     assert.deepEqual(entry.metrics.map((metric) => [metric.achieved, metric.cap, metric.points]), [[113, 120, 102], [150, 100, 10]]);
     assert.deepEqual([entry.score, entry.weightTotal, entry.kpiPercent], [112, 100, 112]);
+  } finally {
+    fs.rmSync(directory, { recursive: true });
+  }
+});
+
+test("inverse KPI (lower is better): rate = MAX(0, 1 + (target - value) / MAX)", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "gusa-work-kpi-inverse-"));
+  const person = { id: "a", name: "A", status: "active" };
+  fs.writeFileSync(path.join(directory, "work-report-templates.json"), JSON.stringify([{ id: "t", name: "KPI", kpi: true, deadline: "21:00", createdAt: "2026-11-01T00:00:00Z", targets: { userIds: ["a"] }, schedule: { frequency: "monthly", monthDay: 28 }, items: [
+    { id: "errors", label: "Số lỗi", type: "number", target: 5, kpiDirection: "lower", kpiMax: 20, weight: 50, maxRate: 150 },
+    { id: "late", label: "Đi trễ", type: "number", target: 2, kpiDirection: "lower", weight: 30 },
+    { id: "complaints", label: "Khiếu nại", type: "number", target: 0, kpiDirection: "lower", kpiMax: 4, weight: 20 },
+  ] }]));
+  fs.writeFileSync(path.join(directory, "work-reports.json"), JSON.stringify([{ id: "r", userId: "a", date: "2026-11-28", templateId: "t", templateName: "KPI", periodKey: "M:2026-11", late: false, submittedAt: "2026-11-28T09:00:00Z", answers: [{ itemId: "errors", type: "number", value: 1 }, { itemId: "late", type: "number", value: 5 }, { itemId: "complaints", type: "number", value: 1 }] }]));
+  let response;
+  const reports = createWorkReports({
+    dataPath: (name) => path.join(directory, name), users: new Map([["a", person]]), getCurrentUser: () => person, isManagementUser: () => true,
+    sendJson: (res, status, body) => { response = { status, body }; }, send: (res, status, body) => { response = { status, body }; },
+    getUserKey: (item) => item.id, getLocalDateKey: (date) => (date ? date.toISOString().slice(0, 10) : "2026-11-30"), getLocalMinutes: () => 22 * 60,
+  });
+  try {
+    await reports.handle({ url: "/api/work-reports/kpi?month=2026-11", method: "GET" }, {});
+    const [entry] = response.body.people[0].templates;
+    // Lỗi: 1 + (5 - 1) / 20 = 120%. Trễ: MAX trống = chỉ tiêu 2 → 1 + (2 - 5) / 2 < 0 → 0%. Khiếu nại: 1 + (0 - 1) / 4 = 75%.
+    assert.deepEqual(entry.metrics.map((metric) => [metric.itemId, metric.direction, metric.kpiMax, metric.achieved, metric.points]), [["errors", "lower", 20, 120, 60], ["late", "lower", 2, 0, 0], ["complaints", "lower", 4, 75, 15]]);
   } finally {
     fs.rmSync(directory, { recursive: true });
   }
