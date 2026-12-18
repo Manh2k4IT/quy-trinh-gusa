@@ -18,6 +18,9 @@ const subjectInput = form.querySelector('[name="subject"]');
 // Types that can span one day or several consecutive days.
 const multiDayTypes = ['leave', 'unauthorized-leave', 'other'];
 const planField = form.querySelector('[data-proposal-plan]');
+// Đơn xin nghỉ phép không lương: thêm chức vụ, bộ phận và công việc dở dang.
+const unpaidField = form.querySelector('[data-proposal-unpaid]');
+const pendingWorkField = form.querySelector('[data-proposal-pending-work]');
 const halfDayPeriodField = document.createElement('fieldset');
 halfDayPeriodField.className = 'proposal-half-day-period';
 halfDayPeriodField.dataset.halfDayPeriod = '';
@@ -91,6 +94,19 @@ function updateDurationFields() {
   subjectField.firstChild.textContent = isPlan ? 'Tên kế hoạch' : 'Tên đề xuất';
   subjectInput.placeholder = isPlan ? 'VD: Livestream tuần' : 'VD: Đi công tác Hà Nội';
   planField.hidden = !isPlan;
+  const isUnpaid = typeInput.value === 'unauthorized-leave';
+  const isLetter = !isPlan && typeInput.value !== 'payment';
+  unpaidField.hidden = !isLetter;
+  pendingWorkField.hidden = !isUnpaid;
+  unpaidField.querySelectorAll('input').forEach((input) => {
+    input.required = isUnpaid;
+    input.disabled = !isLetter;
+    if (isLetter && !input.value) input.value = localStorage.getItem(`gusa-proposal-${input.name}`) || '';
+  });
+  const pendingWorkInput = pendingWorkField.querySelector('textarea');
+  pendingWorkInput.required = isUnpaid;
+  pendingWorkInput.disabled = !isUnpaid;
+  form.querySelector('[name="reason"]').placeholder = isUnpaid ? 'Nhập lý do xin nghỉ...' : 'Nhập lý do đề xuất...';
   planField.querySelectorAll('[data-plan-required]').forEach((input) => { input.required = isPlan; });
   if (isPlan) loadPlanMemberOptions();
   dateRange.hidden = !isLeave || !isMultiple;
@@ -151,7 +167,7 @@ const typeLabels = {
   'early-leave': 'Đề xuất về sớm',
   'half-day': 'Đề xuất làm 1/2 ngày',
   leave: 'Đề xuất nghỉ phép',
-  'unauthorized-leave': 'Đề xuất nghỉ không phép',
+  'unauthorized-leave': 'Đơn xin nghỉ phép không lương',
   other: 'Đề xuất khác',
   'schedule-change': 'Kế hoạch thay đổi giờ làm',
 };
@@ -195,6 +211,7 @@ form.addEventListener('submit', async (event) => {
   }
   status.textContent = 'Đang gửi...';
   const payload = Object.fromEntries(new FormData(form));
+  ['position', 'department'].forEach((name) => { if (payload[name]) localStorage.setItem(`gusa-proposal-${name}`, String(payload[name]).trim()); });
   delete payload.latePhoto;
   if (payload.type === 'late') {
     if (!latePhotoData || !lateLocation) {
@@ -261,7 +278,7 @@ document.querySelectorAll('[data-open-proposal]').forEach((button) => {
       form.hidden = true;
       detail.hidden = false;
       detail.innerHTML = typedProposals.length
-        ? typedProposals.map((proposal) => `<article class="proposal-detail-item"><strong class="proposal-detail-status is-${proposal.status}">${proposalStatusLabels[proposal.status] || proposal.status}</strong>${proposal.subject ? `<span>Nội dung: ${escapeHtml(proposal.subject)}</span>` : ''}<span>Ngày áp dụng: ${proposal.dateFrom && proposal.dateTo ? `${formatProposalDate(proposal.dateFrom)} đến ${formatProposalDate(proposal.dateTo)}` : formatProposalDate(proposal.date)}</span>${attendancePeriodLabels[proposal.attendanceType] ? `<span>Buổi làm việc: ${attendancePeriodLabels[proposal.attendanceType]}</span>` : ''}${proposal.time ? `<span>Thời gian: ${proposal.time}</span>` : ''}<span>Lý do: ${proposal.reason || 'Không có lý do'}</span>${proposal.evidenceFileData ? `<a class="proposal-evidence-link" href="${escapeHtml(proposal.evidenceFileData)}" target="_blank" rel="noopener">📎 Chứng từ: ${escapeHtml(proposal.evidenceFileName || 'Xem file')}</a>` : ''}${proposal.rejectionReason ? `<span class="proposal-rejection-reason"><b>Lý do từ chối:</b> ${escapeHtml(proposal.rejectionReason)}</span>` : ''}${(proposal.signatureUrl || proposal.signatureData) ? `<img class="proposal-saved-signature" src="${escapeHtml(proposal.signatureUrl || proposal.signatureData)}" alt="Chữ ký người đề xuất" />` : ''}</article>`).join('')
+        ? typedProposals.map((proposal) => `<article class="proposal-detail-item"><strong class="proposal-detail-status is-${proposal.status}">${proposalStatusLabels[proposal.status] || proposal.status}</strong>${proposal.subject ? `<span>Nội dung: ${escapeHtml(proposal.subject)}</span>` : ''}<span>Ngày áp dụng: ${proposal.dateFrom && proposal.dateTo ? `${formatProposalDate(proposal.dateFrom)} đến ${formatProposalDate(proposal.dateTo)}` : formatProposalDate(proposal.date)}</span>${attendancePeriodLabels[proposal.attendanceType] ? `<span>Buổi làm việc: ${attendancePeriodLabels[proposal.attendanceType]}</span>` : ''}${proposal.time ? `<span>Thời gian: ${proposal.time}</span>` : ''}<span>Lý do: ${proposal.reason || 'Không có lý do'}</span>${proposal.pendingWork ? `<span>Công việc dở dang & hướng giải quyết: ${escapeHtml(proposal.pendingWork)}</span>` : ''}${proposal.evidenceFileData ? `<a class="proposal-evidence-link" href="${escapeHtml(proposal.evidenceFileData)}" target="_blank" rel="noopener">📎 Chứng từ: ${escapeHtml(proposal.evidenceFileName || 'Xem file')}</a>` : ''}${proposal.rejectionReason ? `<span class="proposal-rejection-reason"><b>Lý do từ chối:</b> ${escapeHtml(proposal.rejectionReason)}</span>` : ''}${(proposal.signatureUrl || proposal.signatureData) ? `<img class="proposal-saved-signature" src="${escapeHtml(proposal.signatureUrl || proposal.signatureData)}" alt="Chữ ký người đề xuất" />` : ''}</article>`).join('')
         : '<p>Chưa có đề xuất nào.</p>';
       modal.hidden = false;
       detail.querySelectorAll('.proposal-detail-item').forEach((item, index) => {
@@ -289,7 +306,7 @@ document.querySelectorAll('[data-open-proposal]').forEach((button) => {
       const dateText = proposal.dateFrom && proposal.dateTo ? `${formatProposalDate(proposal.dateFrom)} đến ${formatProposalDate(proposal.dateTo)}` : formatProposalDate(proposal.date);
       const statusText = proposal.status === 'approved' ? 'Đề xuất của bạn đã được duyệt' : proposal.status === 'rejected' ? 'Đề xuất của bạn đã bị từ chối' : 'Đề xuất đã được gửi đi';
       const statusClass = proposal.status === 'approved' ? 'is-approved' : proposal.status === 'rejected' ? 'is-rejected' : '';
-      detail.innerHTML = `<strong class="proposal-detail-status ${statusClass}">${statusText}</strong>${proposal.subject ? `<span>Nội dung: ${escapeHtml(proposal.subject)}</span>` : ''}<span>Ngày áp dụng: ${dateText}</span>${attendancePeriodLabels[proposal.attendanceType] ? `<span>Buổi làm việc: ${attendancePeriodLabels[proposal.attendanceType]}</span>` : ''}${proposal.time ? `<span>Thời gian: ${proposal.time}</span>` : ''}<span>Lý do: ${proposal.reason}</span>${proposal.evidenceFileData ? `<a class="proposal-evidence-link" href="${escapeHtml(proposal.evidenceFileData)}" target="_blank" rel="noopener">📎 Chứng từ: ${escapeHtml(proposal.evidenceFileName || 'Xem file')}</a>` : ''}${proposal.rejectionReason ? `<span class="proposal-rejection-reason"><b>Lý do từ chối:</b> ${escapeHtml(proposal.rejectionReason)}</span>` : ''}`;
+      detail.innerHTML = `<strong class="proposal-detail-status ${statusClass}">${statusText}</strong>${proposal.subject ? `<span>Nội dung: ${escapeHtml(proposal.subject)}</span>` : ''}<span>Ngày áp dụng: ${dateText}</span>${attendancePeriodLabels[proposal.attendanceType] ? `<span>Buổi làm việc: ${attendancePeriodLabels[proposal.attendanceType]}</span>` : ''}${proposal.time ? `<span>Thời gian: ${proposal.time}</span>` : ''}<span>Lý do: ${proposal.reason}</span>${proposal.pendingWork ? `<span>Công việc dở dang & hướng giải quyết: ${escapeHtml(proposal.pendingWork)}</span>` : ''}${proposal.evidenceFileData ? `<a class="proposal-evidence-link" href="${escapeHtml(proposal.evidenceFileData)}" target="_blank" rel="noopener">📎 Chứng từ: ${escapeHtml(proposal.evidenceFileName || 'Xem file')}</a>` : ''}${proposal.rejectionReason ? `<span class="proposal-rejection-reason"><b>Lý do từ chối:</b> ${escapeHtml(proposal.rejectionReason)}</span>` : ''}`;
       if (proposal.signatureUrl || proposal.signatureData) {
         const signature = document.createElement('img');
         signature.className = 'proposal-saved-signature';

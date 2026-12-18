@@ -1713,7 +1713,7 @@ async function sendProposalCreatedPush(proposal) {
     : isLeaveProposal
       ? `${proposal.userName || "Nhân viên"} vừa gửi đề xuất nghỉ phép.`
     : isUnauthorizedLeaveProposal
-      ? `${proposal.userName || "Nhân viên"} vừa gửi đề xuất nghỉ không phép.`
+      ? `${proposal.userName || "Nhân viên"} vừa gửi đơn xin nghỉ phép không lương.`
     : `${proposal.userName || "Nhân viên"} vừa gửi đề xuất ${flowLabel}.`;
   const soundName = isAccountingHandoff ? "proposal_payment_ceo_approved" : isDirectAccountantProposal ? "proposal_payment_direct_accountant" : isLateProposal ? "proposal_late_submitted" : isEarlyLeaveProposal ? "proposal_early_leave_submitted" : isHalfDayProposal ? "proposal_half_day_submitted" : isLeaveProposal ? "proposal_leave_submitted" : isUnauthorizedLeaveProposal ? "proposal_unauthorized_leave_submitted" : proposal.type === "payment" ? "proposal_new_payment" : "proposal_new_general";
   const channelId = isAccountingHandoff ? "proposal-created-payment-accounting-v1" : isDirectAccountantProposal ? "proposal-created-payment-accountant-direct-v1" : isLateProposal ? "proposal-created-late-v1" : isEarlyLeaveProposal ? "proposal-created-early-leave-v1" : isHalfDayProposal ? "proposal-created-half-day-v1" : isLeaveProposal ? "proposal-created-leave-v1" : isUnauthorizedLeaveProposal ? "proposal-created-unauthorized-leave-v1" : proposal.type === "payment" ? "proposal-created-payment-v2" : "proposal-created-general-v2";
@@ -1738,7 +1738,7 @@ async function sendProposalCreatedPush(proposal) {
   console.log(`Proposal-created push processed for ${devices.length} reviewer devices.`);
 }
 
-const proposalTypeLabels = { late: "đi trễ", "early-leave": "về sớm", "half-day": "nghỉ nửa ngày", leave: "nghỉ phép", "unauthorized-leave": "nghỉ không phép", other: "khác", "schedule-change": "kế hoạch thay đổi giờ làm", payment: "thanh toán" };
+const proposalTypeLabels = { late: "đi trễ", "early-leave": "về sớm", "half-day": "nghỉ nửa ngày", leave: "nghỉ phép", "unauthorized-leave": "nghỉ phép không lương", other: "khác", "schedule-change": "kế hoạch thay đổi giờ làm", payment: "thanh toán" };
 // "Other" proposals carry their own name (e.g. "Đi công tác"), which reads better than the generic label.
 function proposalTypeName(proposal, labels) {
   return proposal.type === "other" && proposal.subject ? proposal.subject : labels[proposal.type] || proposal.type || "";
@@ -2255,7 +2255,7 @@ function getProposalZaloMessage(proposal, { outcome = false, managementApproval 
     return `Đề xuất ${subject} của bạn ${decision}.${reason} Xem trên Gusa: ${url}`;
   }
   const date = proposal.dateFrom && proposal.dateTo ? `${proposal.dateFrom} đến ${proposal.dateTo}` : proposal.date || "";
-  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
+  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ phép không lương", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
   const periodLabels = { "half-day-morning": "buổi sáng", "half-day-afternoon": "buổi chiều" };
   const details = [
     `Loại: ${proposalTypeName(proposal, typeLabels)}`,
@@ -2473,7 +2473,7 @@ setInterval(() => { try { submitExpiredPlans(); } catch (error) { console.error(
 
 // Posts a proposal HCNS forwarded to the CEO, with its document images, to the ZALO_CEO_GROUP_ID group.
 async function sendZaloForwardedToCeo(proposal) {
-  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
+  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ phép không lương", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
   const date = proposal.dateFrom && proposal.dateTo ? `${proposal.dateFrom} đến ${proposal.dateTo}` : proposal.date || "";
   const text = [
     `HCNS đã chuyển đề xuất ${proposalTypeName(proposal, typeLabels)} của ${proposal.userName || "nhân viên"} đến CEO.`,
@@ -2491,7 +2491,7 @@ async function sendZaloForwardedToCeo(proposal) {
 }
 
 async function sendZaloApprovedToGroup(proposal) {
-  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
+  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ phép không lương", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
   const text = `Đề xuất ${proposalTypeName(proposal, typeLabels)} của ${proposal.userName || "nhân viên"} đã được duyệt.\nXem trên Gusa: ${getProposalReviewUrl(proposal)}`;
   try {
     console.log(`Zalo approved group: sending proposal ${proposal.id} (rss ${Math.round(process.memoryUsage().rss / 1048576)}MB).`);
@@ -2535,7 +2535,7 @@ async function resendProposalZalo(req, res, proposalId) {
 // Tells the group where the proposal was posted that it was rejected, with the reason; the "approved" group
 // (where approved proposals are announced) gets the same notice, with the proposal image for personnel proposals.
 async function sendZaloRejectedToGroup(proposal) {
-  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ không phép", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
+  const typeLabels = { late: "Đi trễ", "early-leave": "Về sớm", "half-day": "Nghỉ nửa ngày", leave: "Nghỉ phép", "unauthorized-leave": "Nghỉ phép không lương", other: "Khác", "schedule-change": "Kế hoạch thay đổi giờ làm", payment: "Thanh toán" };
   const reason = String(proposal.rejectionReason || "").trim().slice(0, 500);
   const text = `Đề xuất ${proposalTypeName(proposal, typeLabels)} của ${proposal.userName || "nhân viên"} đã bị từ chối.${reason ? `\nLý do: ${reason}` : ""}\nXem trên Gusa: ${getProposalReviewUrl(proposal)}`;
   const originKind = proposal.type === "payment" ? "payment" : "general";
@@ -2787,7 +2787,19 @@ async function createProposal(req, res) {
   if (type === "late" && !/^\d{2}:\d{2}$/.test(time)) return send(res, 400, "Vui lòng nhập giờ dự kiến đến công ty.");
   if (!allowedTypes.includes(type) || (!/^\d{4}-\d{2}-\d{2}$/.test(date) && !multipleLeave) || (multipleLeave && (!/^\d{4}-\d{2}-\d{2}$/.test(dateFrom) || !/^\d{4}-\d{2}-\d{2}$/.test(dateTo) || dateTo < dateFrom)) || (time && !/^\d{2}:\d{2}$/.test(time)) || !reason || (type === "late" && !hasLateProof) || (type === "payment" && (!validPayment || !validPaymentFile))) return send(res, 400, type === "late" ? "Đề xuất đi trễ cần có ảnh và vị trí xác nhận." : "Vui lòng nhập đầy đủ thông tin đề xuất.");
   const paymentFlow = payload.paymentFlow === "accountant" ? "accountant" : "ceo";
-  const proposal = { id: crypto.randomUUID(), userId: getAttendanceUserKey(currentUser), userName: currentUser.name || currentUser.email, type, date, ...(multipleLeave ? { dateFrom, dateTo } : {}), ...(type === "half-day" ? { attendanceType: halfDayPeriod, ...(evidenceFileName ? { evidenceFileName, evidenceFileType: evidenceMime, evidenceFileData } : {}) } : {}), ...(["other", "schedule-change"].includes(type) ? { subject } : {}), ...(plan ? { plan } : {}), ...(type === "payment" ? { paymentFlow, paymentStage: paymentFlow === "accountant" ? "accounting" : "management", category, amount, paymentFileName, paymentFileType, paymentFileData, ...paymentTemplateFields } : {}), time, ...(type === "late" ? { latePhotoData: payload.latePhotoData, latitude: Number(payload.latitude), longitude: Number(payload.longitude) } : {}), reason, status: "pending", createdAt: new Date().toISOString() };
+  // Đơn xin nghỉ phép không lương: chức vụ, bộ phận và công việc còn dở dang của người làm đơn.
+  // Các đơn cá nhân còn ghi chức vụ, bộ phận (không bắt buộc) để in theo mẫu giấy của công ty.
+  const letterInfo = ["late", "early-leave", "half-day", "leave", "other", "unauthorized-leave"].includes(type) ? Object.fromEntries([
+    ["position", String(payload.position || "").trim().slice(0, 120)],
+    ["department", String(payload.department || "").trim().slice(0, 120)],
+  ].filter(([, value]) => value)) : null;
+  const unpaidLeave = type === "unauthorized-leave" ? {
+    ...letterInfo,
+    pendingWork: String(payload.pendingWork || "").trim().slice(0, 1500),
+  } : letterInfo;
+  if (type === "unauthorized-leave" && (!unpaidLeave.position || !unpaidLeave.department)) return send(res, 400, "Vui lòng nhập chức vụ và bộ phận.");
+  if (type === "unauthorized-leave" && !unpaidLeave.pendingWork) return send(res, 400, "Vui lòng nhập các công việc còn dở dang và hướng giải quyết.");
+  const proposal = { id: crypto.randomUUID(), userId: getAttendanceUserKey(currentUser), userName: currentUser.name || currentUser.email, type, date, ...(multipleLeave ? { dateFrom, dateTo } : {}), ...(type === "half-day" ? { attendanceType: halfDayPeriod, ...(evidenceFileName ? { evidenceFileName, evidenceFileType: evidenceMime, evidenceFileData } : {}) } : {}), ...(["other", "schedule-change"].includes(type) ? { subject } : {}), ...(plan ? { plan } : {}), ...(unpaidLeave || {}), ...(type === "payment" ? { paymentFlow, paymentStage: paymentFlow === "accountant" ? "accounting" : "management", category, amount, paymentFileName, paymentFileType, paymentFileData, ...paymentTemplateFields } : {}), time, ...(type === "late" ? { latePhotoData: payload.latePhotoData, latitude: Number(payload.latitude), longitude: Number(payload.longitude) } : {}), reason, status: "pending", createdAt: new Date().toISOString() };
   // Working-time plans are reports for Admin/CEO/HCNS to note: no one approves them. They reach them only
   // after the members have picked their days (see submitPlanIfReady).
   if (type === "schedule-change") proposal.status = "collecting";

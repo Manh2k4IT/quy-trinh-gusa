@@ -8,7 +8,6 @@ test('all five proposal types produce distinct printable documents', () => {
     'early-leave': 'ĐƠN ĐỀ NGHỊ VỀ SỚM',
     'half-day': 'ĐƠN ĐỀ NGHỊ LÀM NỬA NGÀY',
     leave: 'ĐƠN XIN NGHỈ PHÉP',
-    'unauthorized-leave': 'ĐƠN GIẢI TRÌNH NGHỈ KHÔNG PHÉP',
   };
   for (const [type, title] of Object.entries(titles)) {
     const html = render({ type, date: '2026-10-09', time: '09:30', reason: 'Việc gia đình', halfDayPeriod: 'half-day-morning' }, { name: 'Nhân viên' });
@@ -52,4 +51,17 @@ test('handwritten signature appears only in the proposer column with safe PNG so
   assert.ok(signatures.indexOf('handwritten-signature') < signatures.indexOf('Người phê duyệt'));
   const invalid = render({ type: 'leave', signatureData: 'data:image/svg+xml,<svg onload=alert(1)>' }, { name: 'A' });
   assert.ok(!invalid.includes('<img class="handwritten-signature"'));
+});
+
+test('unpaid leave follows the company paper form', () => {
+  const html = render({ type: 'unauthorized-leave', duration: 'multiple', dateFrom: '2026-12-22', dateTo: '2026-12-24', reason: 'Việc gia đình', position: 'Nhân viên <kinh doanh>', department: 'Kinh doanh (Vải)', pendingWork: 'Bàn giao đơn hàng cho chị Lan', signatureName: 'Nhân viên' }, { name: 'Nhân viên' });
+  assert.ok(html.includes('<h1>ĐƠN XIN NGHỈ KHÔNG HƯỞNG LƯƠNG</h1>'));
+  assert.ok(html.includes('CÔNG TY TNHH GUSA VIỆT NAM'));
+  assert.ok(html.includes('Nhân viên &lt;kinh doanh&gt;'));
+  assert.ok(html.includes('Kinh doanh (Vải)'));
+  assert.ok(html.includes('Từ 22/12/2026 đến 24/12/2026 (3 ngày)'));
+  assert.ok(html.includes('Lý do xin nghỉ: Việc gia đình'));
+  assert.ok(html.includes('đề xuất hướng giải quyết: Bàn giao đơn hàng cho chị Lan'));
+  assert.ok(html.indexOf('Người đề xuất') < html.indexOf('Người phê duyệt'));
+  assert.ok(html.includes('BẢN NHÁP'));
 });

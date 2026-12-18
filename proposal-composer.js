@@ -12,7 +12,7 @@ const categories = {
   leave: { title: 'Nghỉ phép', description: 'Đăng ký nghỉ một ngày hoặc nhiều ngày liên tiếp.', icon: '<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 3v6m8-6v6M4 11h16m-12 4 2 2 4-4"/>' },
   'schedule-change': { title: 'Kế hoạch thay đổi giờ làm', description: 'Đăng ký kế hoạch như livestream tuần: khung giờ, nhân sự và số người về sớm.', icon: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1.5"/>' },
   other: { title: 'Đề xuất khác', description: 'Đi công tác, làm việc ngoài văn phòng hoặc các đề xuất khác.', icon: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>' },
-  'unauthorized-leave': { title: 'Nghỉ không phép', description: 'Giải trình lý do khi không thể đăng ký nghỉ phép.', icon: '<path d="m12 3 10 17H2L12 3Zm0 6v4m0 3v1"/>' },
+  'unauthorized-leave': { title: 'Đơn xin nghỉ phép không lương', description: 'Xin nghỉ không hưởng lương, ghi rõ thời gian, lý do và bàn giao công việc.', icon: '<path d="m12 3 10 17H2L12 3Zm0 6v4m0 3v1"/>' },
 };
 document.querySelectorAll('.proposal-hero').forEach((card) => {
   const category = categories[card.querySelector('[data-open-proposal]').dataset.openProposal];
@@ -81,8 +81,20 @@ if (window.desktopSettings?.previewDocument) printButton.textContent = 'Xem bả
 let documentEmployee = { name: '' };
 let documentReady = false;
 let renderedDocument = '';
+// Khung xem trước cao đúng bằng đơn, nên không có thanh cuộn riêng bên trong: cuộn cả hộp thoại là xem hết.
+function fitDocumentFrame() {
+  try {
+    const page = documentFrame.contentDocument?.documentElement;
+    if (!page) return;
+    page.style.overflow = 'hidden';
+    documentFrame.style.height = '0px';
+    documentFrame.style.height = `${page.scrollHeight}px`;
+  } catch { /* xem trước không truy cập được thì giữ chiều cao mặc định */ }
+}
+window.addEventListener('resize', fitDocumentFrame);
 documentFrame.addEventListener('load', () => {
   documentReady = true;
+  fitDocumentFrame();
   printButton.disabled = !documentEmployee.name;
 });
 window.syncProposalDocument = function () {

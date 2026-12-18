@@ -5,7 +5,7 @@
     'early-leave': 'ĐƠN ĐỀ NGHỊ VỀ SỚM',
     'half-day': 'ĐƠN ĐỀ NGHỊ LÀM NỬA NGÀY',
     leave: 'ĐƠN XIN NGHỈ PHÉP',
-    'unauthorized-leave': 'ĐƠN GIẢI TRÌNH NGHỈ KHÔNG PHÉP',
+    'unauthorized-leave': 'ĐƠN XIN NGHỈ KHÔNG HƯỞNG LƯƠNG',
     payment: 'GIẤY ĐỀ NGHỊ THANH TOÁN',
     other: 'ĐƠN ĐỀ XUẤT',
     'schedule-change': 'KẾ HOẠCH THAY ĐỔI GIỜ LÀM',
@@ -143,6 +143,7 @@
     const confirmation = fields.saved && fields.status === 'approved' && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(fields.approvalConfirmationData || '')
       ? `<img class="handwritten-signature" src="${escape(fields.approvalConfirmationData)}" alt="Xác nhận của người phê duyệt">` : '';
     if (data.sections) return renderPlan(fields, data, signature, confirmation);
+    if (letterTypes.includes(fields.type)) return renderLetter(fields, data, signature, confirmation);
     const timeRow = data.timeLabel ? `<tr><th>${data.timeLabel}</th><td>${escape(data.timeValue)}</td></tr>` : '';
     return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${escape(data.title)}</title>
 <style>
@@ -162,6 +163,71 @@ th,td{padding:9px 0;border-bottom:1px solid #e5e7eb;text-align:left;vertical-ali
 <p><strong>${escape(data.reasonLabel)}</strong></p><div class="reason">${escape(fields.reason) || 'Nội dung lý do sẽ hiển thị tại đây khi bạn nhập.'}</div>
 <p>${escape(data.commitment)}</p>
 <div class="signatures"><div><p><strong>Người đề xuất</strong></p><p>(Ký, ghi rõ họ tên)</p><div class="signature-space">${signature}</div><p class="signature-name">${escape((fields.signatureName || '').trim())}</p></div><div><p><strong>Người phê duyệt</strong></p><p>(Ký, ghi rõ họ tên)</p><div class="signature-space">${confirmation}</div></div></div>
+${fields.saved ? '' : '<p class="draft">BẢN NHÁP — Bản in này không xác nhận đề xuất đã được gửi hoặc phê duyệt. Trạng thái chính thức được theo dõi trong ứng dụng.</p>'}
+</article></body></html>`;
+  }
+  // Đơn cá nhân (đi trễ, về sớm, nửa ngày, nghỉ phép, khác, nghỉ không lương) theo mẫu giấy của công ty.
+  const letterTypes = ['late', 'early-leave', 'half-day', 'leave', 'other', 'unauthorized-leave'];
+  function renderLetter(fields, data, signature, confirmation) {
+    const dots = '……………………';
+    const text = (value) => String(value ?? '').trim();
+    const value = (raw) => escape(text(raw)) || dots;
+    const madeOn = /^\d{4}-\d{2}-\d{2}/.test(fields.createdAt || '') ? new Date(fields.createdAt) : new Date();
+    const isDay = (raw) => /^\d{4}-\d{2}-\d{2}$/.test(raw || '');
+    const multiple = ['leave', 'unauthorized-leave', 'other'].includes(fields.type) && fields.duration === 'multiple';
+    const dayCount = multiple && isDay(fields.dateFrom) && isDay(fields.dateTo) && fields.dateTo >= fields.dateFrom
+      ? Math.round((Date.parse(fields.dateTo) - Date.parse(fields.dateFrom)) / 86400000) + 1 : 0;
+    const range = multiple
+      ? `Từ ${date(fields.dateFrom)} đến ${date(fields.dateTo)}${dayCount ? ` (${dayCount} ngày)` : ''}`
+      : `Ngày ${date(fields.date)}${['leave', 'unauthorized-leave'].includes(fields.type) && isDay(fields.date) ? ' (1 ngày)' : ''}`;
+    const period = fields.halfDayPeriod === 'half-day-morning' ? 'Buổi sáng' : fields.halfDayPeriod === 'half-day-afternoon' ? 'Buổi chiều' : 'Chưa chọn';
+    const evidence = text(fields.evidenceFileName);
+    const specs = {
+      late: { intro: 'Nay tôi làm đơn này để đề nghị Công ty cho tôi được đi trễ, như sau:', lines: [
+        ['Ngày đi trễ', escape(date(fields.date))], ['Giờ dự kiến đến công ty', escape(text(fields.time) || 'Chưa chọn')], ['Lý do', value(fields.reason)]] },
+      'early-leave': { intro: 'Nay tôi làm đơn này để đề nghị Công ty cho tôi được về sớm, như sau:', lines: [
+        ['Ngày về sớm', escape(date(fields.date))], ['Giờ dự kiến về', escape(text(fields.time) || 'Chưa chọn')], ['Lý do', value(fields.reason)]] },
+      'half-day': { intro: 'Nay tôi làm đơn này để đề nghị Công ty cho tôi được làm nửa ngày, như sau:', lines: [
+        ['Ngày làm nửa ngày', escape(date(fields.date))], ['Buổi làm việc', escape(period)], ['Lý do', value(fields.reason)],
+        ...(evidence ? [['Chứng từ đính kèm', escape(evidence)]] : [])] },
+      leave: { intro: 'Nay tôi làm đơn này để xin Công ty cho tôi được nghỉ phép, như sau:', lines: [
+        ['Thời gian xin nghỉ', escape(range)], ['Lý do xin nghỉ', value(fields.reason)]] },
+      other: { intro: 'Nay tôi làm đơn này để đề xuất với Công ty nội dung sau:', lines: [
+        ['Nội dung đề xuất', value(fields.subject)], ['Thời gian áp dụng', escape(range)], ['Lý do', value(fields.reason)]] },
+      'unauthorized-leave': { intro: 'Nay tôi làm đơn này để xin Công ty cho tôi được nghỉ không lương, như sau:', lines: [
+        ['Thời gian xin nghỉ dự kiến', escape(range)], ['Lý do xin nghỉ', value(fields.reason)],
+        ['Các công việc còn dở dang/tồn đọng, đề xuất hướng giải quyết', value(fields.pendingWork)]],
+        closing: 'Trong khi chờ đợi được Giám đốc công ty chấp thuận, tôi xin chân thành cám ơn!' },
+    };
+    const spec = specs[fields.type];
+    return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${escape(data.title)}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef1f5;color:#111;font:15px/1.65 "Times New Roman",serif}
+article{max-width:794px;min-height:900px;margin:auto;padding:44px 52px;background:#fff}
+.company{display:block;width:fit-content;margin:0 0 0 30%;padding:2px 0 2px 12px;border-left:1.5px solid #1f4e79}.company p{margin:0}
+.company .name{color:#1f6fb2;font-weight:bold;font-size:14px;letter-spacing:.02em}.company .addr{color:#c0392b;font-size:13px}.company .addr b{color:#1f4e79}
+.rule{height:6px;margin:4px 0 18px;background:repeating-linear-gradient(135deg,#7fb0de 0 1.5px,transparent 1.5px 4px);border-bottom:1px solid #7fb0de}
+header{text-align:center}header p{margin:0;font-weight:bold}
+h1{margin:24px 0 14px;text-align:center;font-size:22px;line-height:1.35}
+.to{display:flex;justify-content:center;gap:.5rem;margin-bottom:18px}.to em{font-weight:bold;text-decoration:underline}.to div p{margin:0;font-weight:bold}
+.info{margin:0 0 6px}.info td{padding:3px 0;vertical-align:top}.info td:first-child{width:90px}
+ul{margin:4px 0 8px;padding-left:22px;list-style:none}li{position:relative;margin:4px 0;overflow-wrap:anywhere;white-space:pre-wrap}li::before{content:"-";position:absolute;left:-16px}
+p{overflow-wrap:anywhere}.place{text-align:right;font-style:italic;margin-top:14px}
+.signatures{display:flex;justify-content:space-between;gap:24px;margin-top:10px;text-align:center;break-inside:avoid}.signatures>div{width:46%}.signatures p{margin:0}
+.signature-space{height:80px;display:flex;align-items:center;justify-content:center}.handwritten-signature{max-width:100%;height:80px;object-fit:contain}.signature-name{font-weight:bold}
+.draft{margin-top:40px;color:#667085;font:12px/1.5 Arial,sans-serif;border-top:1px dashed #ccd3dd;padding-top:12px}
+@page{size:A4;margin:16mm}@media print{body{background:#fff}article{padding:0;min-height:0;max-width:none}.draft{display:none}}
+</style></head><body><article>
+<div class="company"><p class="name">CÔNG TY TNHH GUSA VIỆT NAM</p><p class="addr"><b>Địa chỉ:</b> ……………… TPHCM</p></div><div class="rule"></div>
+<header><p>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p><p>Độc lập – Tự do – Hạnh phúc</p></header>
+<h1>${escape(data.title)}</h1>
+<div class="to"><em>Kính gửi</em><span>:</span><div><p>- Giám đốc Công ty</p><p>- Bộ phận quản lý nhân sự</p></div></div>
+<table class="info"><tr><td>Tôi tên</td><td>: ${value(data.name)}</td></tr><tr><td>Chức vụ</td><td>: ${value(fields.position)}</td></tr><tr><td>Bộ phận</td><td>: ${value(fields.department)}</td></tr></table>
+<p>${spec.intro}</p>
+<ul>${spec.lines.map(([label, content]) => `<li>${label}: ${content}</li>`).join('')}</ul>
+<p>${spec.closing || 'Kính mong Giám đốc công ty xem xét, chấp thuận. Tôi xin chân thành cám ơn!'}</p>
+<p class="place">TP.HCM, ngày ${madeOn.getDate()} tháng ${madeOn.getMonth() + 1} năm ${madeOn.getFullYear()}</p>
+<div class="signatures"><div><p><strong>Người đề xuất</strong></p><p>(Ký, ghi rõ họ tên)</p><div class="signature-space">${signature}</div><p class="signature-name">${escape(text(fields.signatureName))}</p></div><div><p><strong>Người phê duyệt</strong></p><p>(Ký, ghi rõ họ tên)</p><div class="signature-space">${confirmation}</div></div></div>
 ${fields.saved ? '' : '<p class="draft">BẢN NHÁP — Bản in này không xác nhận đề xuất đã được gửi hoặc phê duyệt. Trạng thái chính thức được theo dõi trong ứng dụng.</p>'}
 </article></body></html>`;
   }
