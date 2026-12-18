@@ -689,6 +689,7 @@ function serveStatic(req, res) {
         '<link rel="icon" type="image/png" sizes="32x32" href="/app-icons/favicon.png?v=20261016">',
         '<link rel="apple-touch-icon" sizes="180x180" href="/app-icons/apple-touch-icon.png?v=20261016">',
         `<script src="/shared-fetch.js?v=${staticAssetVersion("shared-fetch.js")}"></script>`,
+        `<script defer src="/pull-refresh.js?v=${staticAssetVersion("pull-refresh.js")}"></script>`,
         `<script defer src="/web-push.bundle.js?v=${staticAssetVersion("web-push.bundle.js")}"></script>`,
       ].join("");
       const withWebPush = html.includes("</head>")
